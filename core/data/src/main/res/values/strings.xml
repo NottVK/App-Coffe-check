@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="review_notification_channel">Respuestas del agrónomo</string>
+    <string name="review_notification_title">Respuesta del agrónomo</string>
+    <string name="review_notification_body">Un agrónomo respondió tu solicitud.</string>
+</resources>

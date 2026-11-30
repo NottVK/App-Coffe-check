@@ -39,6 +39,7 @@ class ReviewRequestRepositoryImpl @Inject constructor(
     private val dao: ReviewDao,
     private val cursors: SyncCursorDao,
     private val images: ImageStore,
+    private val notifications: ReviewNotifications,
     @Dispatcher(AgroDispatcher.IO) private val io: CoroutineDispatcher,
 ) : ReviewRequestRepository {
 
@@ -96,7 +97,7 @@ class ReviewRequestRepositoryImpl @Inject constructor(
     override suspend fun mergeRemoteStatuses(statuses: List<RemoteReviewStatus>): Int =
         withContext(io) {
             statuses.sumOf { remote ->
-                dao.applyRemoteStatus(
+                val merged = dao.mergeStatusWithNotification(
                     id = remote.requestId,
                     status = remote.status.name,
                     resolutionType = remote.resolution?.type?.name,
@@ -104,6 +105,8 @@ class ReviewRequestRepositoryImpl @Inject constructor(
                     agronomistResponse = remote.resolution?.agronomistResponse,
                     resolvedAt = remote.resolution?.resolvedAtEpochMillis,
                 )
+                merged.notificationRequestId?.let { notifications.publish(it) }
+                merged.updated
             }
         }
 
@@ -210,7 +213,7 @@ internal fun ReviewRequest.toEntity(): ReviewRequestEntity = ReviewRequestEntity
     agronomistResponse = resolution?.agronomistResponse,
     resolvedAt = resolution?.resolvedAtEpochMillis,
     // Al llegar una resolución nueva se marca como NO leída: el distintivo de la
-    // pestaña es lo único que le avisa al productor de que alguien le respondió, y
+    // pestaña permanece aunque las notificaciones estén desactivadas, y
     // una respuesta que pasa desapercibida equivale a no haber respondido (§1.2).
     resolutionRead = false,
     syncState = sync.state.name,

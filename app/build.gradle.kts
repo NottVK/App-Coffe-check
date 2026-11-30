@@ -85,7 +85,9 @@ android {
             // El sufijo aísla la instalación de depuración de la publicada: se
             // pueden tener ambas en el mismo teléfono, que es lo que hace falta
             // para verificar la migración desde Capacitor contra datos reales.
-            applicationIdSuffix = ".debug"
+            // Se puede sobrescribir (-Pagrovision.debugIdSuffix=.debug.pruebas) para instalar junto a otra
+            // compilación firmada con otra clave sin pisarla.
+            applicationIdSuffix = providers.gradleProperty("agrovision.debugIdSuffix").getOrElse(".debug")
             versionNameSuffix = "-debug"
             isMinifyEnabled = false
             // Backend local. `network_security_config.xml` ya permite tráfico en
