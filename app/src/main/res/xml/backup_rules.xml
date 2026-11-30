@@ -21,7 +21,6 @@
     <include domain="file" path="thumbnails/" />
     <include domain="file" path="datastore/agrovision.preferences_pb" />
 
-    <exclude domain="file" path="models/" />
-    <exclude domain="file" path="datastore/model_slot.json" />
-    <exclude domain="sharedpref" path="agrovision_tokens.xml" />
+    <!-- Solo se copia lo incluido arriba: models/, datastore/model_slot.json y los tokens
+         (sharedpref) quedan fuera sin necesidad de excluirlos. -->
 </full-backup-content>

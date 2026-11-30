@@ -335,7 +335,13 @@ class LocationProviderImpl @Inject constructor(
         // hora es de otro lote.
         val cached = manager.providers(enabledOnly = true)
             .mapNotNull { provider ->
-                runCatching { manager.getLastKnownLocation(provider) }.getOrNull()
+                try {
+                    manager.getLastKnownLocation(provider)
+                } catch (_: SecurityException) {
+                    null // El permiso se retiró después de comprobarlo.
+                } catch (_: IllegalArgumentException) {
+                    null // El proveedor dejó de existir.
+                }
             }
             .filter { now - it.time <= freshnessWindow }
             .maxByOrNull { it.time }

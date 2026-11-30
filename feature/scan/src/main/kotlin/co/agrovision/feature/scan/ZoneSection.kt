@@ -325,6 +325,8 @@ internal fun ZoneScenariosBlock(rule: ZoneRule, damage: LeafDamageResult? = null
  * la anterior; si cancela la cámara, la foto previa se conserva. El toque en el
  * recuadro sigue eligiendo el rango; solo el botón de cámara abre la cámara.
  */
+// Lint no ve la asignación a `value` de produceState (falso positivo: se asigna con el resultado de withContext).
+@Suppress("ProduceStateDoesNotAssignValue")
 @Composable
 private fun LotPhotoSlot(band: SeverityBand) {
     val context = LocalContext.current

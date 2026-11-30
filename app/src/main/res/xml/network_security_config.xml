@@ -27,21 +27,6 @@
     </base-config>
 
     <!--
-      Solo en depuración: permite tráfico en claro contra el emulador y el
-      backend local, y confía en certificados instalados por el usuario para
-      poder inspeccionar con un proxy.
-
-      Esto NO llega a release: `debug-overrides` se ignora en compilaciones no
-      depurables por definición de la plataforma.
-    -->
-    <debug-overrides>
-        <trust-anchors>
-            <certificates src="system" />
-            <certificates src="user" />
-        </trust-anchors>
-    </debug-overrides>
-
-    <!--
       Las excepciones de tráfico en claro hacia el backend local NO viven aquí:
       un `domain-config` en `src/main` también llega a release. Están en
       `src/debug/res/xml/network_security_config.xml`, que sustituye a este
