@@ -135,6 +135,29 @@ interface ReviewDao {
         resolvedAt: Long?,
     ): Int
 
+    @Query("SELECT * FROM review_requests WHERE id = :id OR server_id = :id LIMIT 1")
+    suspend fun findByLocalOrServerId(id: String): ReviewRequestEntity?
+
+    /** Compara y escribe en una transacción para no avisar dos veces por el mismo cambio. */
+    @Transaction
+    suspend fun mergeStatusWithNotification(
+        id: String,
+        status: String,
+        resolutionType: String?,
+        resolvedPestId: String?,
+        agronomistResponse: String?,
+        resolvedAt: Long?,
+    ): ReviewStatusMerge {
+        val previous = findByLocalOrServerId(id)
+        val changed = previous != null && status == "RESOLVED" && resolutionType != null && (
+            previous.status != status || previous.resolutionType != resolutionType ||
+                previous.resolvedPestId != resolvedPestId ||
+                previous.agronomistResponse != agronomistResponse || previous.resolvedAt != resolvedAt
+            )
+        val updated = applyRemoteStatus(id, status, resolutionType, resolvedPestId, agronomistResponse, resolvedAt)
+        return ReviewStatusMerge(updated, previous?.id?.takeIf { changed && updated > 0 })
+    }
+
     @Query("UPDATE review_requests SET resolution_read = 1 WHERE id = :id")
     suspend fun markResolutionRead(id: String)
 
@@ -175,3 +198,6 @@ interface ReviewDao {
     @Query("SELECT COUNT(*) FROM review_requests WHERE sync_state = 'PENDING'")
     fun observePendingCount(): Flow<Int>
 }
+
+/** Resultado de persistencia y solicitud local cuya respuesta acaba de cambiar. */
+data class ReviewStatusMerge(val updated: Int, val notificationRequestId: String?)

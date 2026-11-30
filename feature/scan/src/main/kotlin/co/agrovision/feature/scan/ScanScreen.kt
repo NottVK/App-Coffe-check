@@ -63,7 +63,9 @@ fun ScanScreen(
     onIntent: (ScanIntent) -> Unit,
     cameraPreview: @Composable (Modifier) -> Unit,
     modifier: Modifier = Modifier,
+    voiceReadout: Boolean = false,
 ) {
+    ScanResultReadout(state, voiceReadout)
     Box(
         modifier = modifier
             .fillMaxSize()

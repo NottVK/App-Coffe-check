@@ -23,6 +23,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import co.agrovision.AppearanceViewModel
 import co.agrovision.R
 import co.agrovision.core.designsystem.component.EmptyState
 import co.agrovision.feature.scan.FramingGuidance
@@ -47,6 +48,8 @@ fun ScanRoute(
     onReviewRequest: (captureId: String) -> Unit,
     onBack: () -> Unit,
 ) {
+    val appearance: AppearanceViewModel = hiltViewModel()
+    val preferences by appearance.preferences.collectAsStateWithLifecycle()
     val viewModel: ScanViewModel = hiltViewModel()
     val state by viewModel.state.collectAsStateWithLifecycle()
 
@@ -70,6 +73,7 @@ fun ScanRoute(
     Box(modifier = Modifier.fillMaxSize()) {
         ScanScreen(
             state = state,
+            voiceReadout = preferences.voiceReadout,
             onIntent = viewModel::onIntent,
             cameraPreview = { modifier ->
                 CameraCapture(
