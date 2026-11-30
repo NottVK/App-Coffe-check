@@ -245,7 +245,7 @@ class CapacitorDataImporterTest {
 
     private fun photosJson(vararg names: String): String =
         names.joinToString(prefix = "[", postfix = "]") { name ->
-            """{"webPath":"$name","filePath":"file://${context.filesDir}/$name","webViewPath":"blob:x"}"""
+            """{"webPath":"$name","filePath":"file://${context.filesDir.invariantSeparatorsPath}/$name","webViewPath":"blob:x"}"""
         }
 
     private fun storePreference(value: String) {

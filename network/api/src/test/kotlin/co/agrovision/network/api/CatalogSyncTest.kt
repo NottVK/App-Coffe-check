@@ -97,7 +97,7 @@ class CatalogSyncTest {
             val retrofit = Retrofit.Builder().baseUrl(server.url("/api/"))
                 .addConverterFactory(Json { ignoreUnknownKeys = true }.asConverterFactory("application/json".toMediaType())).build()
             val sync = CatalogSync(retrofit, repo, context, Dispatchers.Unconfined)
-            val url = server.url("/foto").toString().replace("127.0.0.1", "localhost")
+            val url = server.url("/foto").newBuilder().host("localhost").build().toString()
             val body = """{"upserted":[{"id":"Enfermedad_Roya","scientificName":"Roya","commonName":"Roya","localSynonyms":[],"crop":"CAFE","affectedOrgans":[],"description":"nueva","recommendations":[],"images":["$url"],"version":2,"kind":"Enfermedad"}],"deletedIds":[],"etag":"v2","serverTime":42}"""
             server.enqueue(MockResponse().setBody(body))
             server.enqueue(MockResponse().setResponseCode(500))
@@ -115,7 +115,7 @@ class CatalogSyncTest {
         val server = MockWebServer(); server.start()
         val dir = Files.createTempDirectory("catalog-images").toFile()
         try {
-            val url = server.url("/imagen").toString().replace("127.0.0.1", "localhost")
+            val url = server.url("/imagen").newBuilder().host("localhost").build().toString()
             assertNull(CatalogImageDownloader(dir, false).download(url))
             val downloader = CatalogImageDownloader(dir, true)
             server.enqueue(MockResponse().setHeader("Content-Type", "text/html").setBody("no"))
