@@ -56,6 +56,8 @@ class ReviewNotifications @Inject constructor(
             manager.notify(requestId, 0, notification)
         } catch (cancelled: CancellationException) {
             throw cancelled
+        } catch (_: SecurityException) {
+            // El permiso de notificaciones se retiró entre la comprobación y la publicación.
         } catch (_: Exception) {
             // Un permiso revocado o un fallo del servicio no impide guardar la respuesta.
         }

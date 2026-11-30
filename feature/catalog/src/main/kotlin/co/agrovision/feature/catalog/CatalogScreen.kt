@@ -46,6 +46,7 @@ import co.agrovision.core.designsystem.component.SeverityStripDensity
 import co.agrovision.core.designsystem.component.StatusPill
 import co.agrovision.core.designsystem.component.StatusTone
 import co.agrovision.core.designsystem.theme.AgroTheme
+import co.agrovision.core.designsystem.component.indicativeSeverity
 import co.agrovision.core.model.pest.PestKind
 import co.agrovision.core.model.pest.PestTaxon
 import co.agrovision.core.model.pest.SeverityLevel
@@ -324,14 +325,4 @@ private fun PestKind.filterLabelRes(): Int = when (this) {
     PestKind.DEFICIENCIA -> R.string.filtro_deficiencias
     PestKind.SANO -> R.string.filtro_sanas
     PestKind.OTRO -> R.string.filtro_otros
-}
-
-/** Severidad orientativa por tipo de problema, para la tira de la ficha.
- *  Pública porque Inicio la usa en su carrusel. */
-fun PestKind.indicativeSeverity(): SeverityLevel = when (this) {
-    PestKind.ENFERMEDAD -> SeverityLevel.ALTO
-    PestKind.PLAGA -> SeverityLevel.MODERADO
-    PestKind.DEFICIENCIA -> SeverityLevel.INCIPIENTE
-    PestKind.SANO -> SeverityLevel.SANO
-    PestKind.OTRO -> SeverityLevel.INCIPIENTE
 }

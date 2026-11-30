@@ -82,6 +82,7 @@ class ScanViewModel @Inject constructor(
             is ScanIntent.CreateReviewRequest -> emit(
                 ScanEffect.NavigateToReviewRequest(intent.captureId)
             )
+            is ScanIntent.OpenPestDetail -> emit(ScanEffect.NavigateToPestDetail(intent.pestId))
             ScanIntent.Retry -> backToPreview()
             ScanIntent.DismissResult -> backToPreview()
             is ScanIntent.EstimateZone -> estimate(intent)
@@ -363,12 +364,14 @@ class ScanViewModel @Inject constructor(
             // 3 no operan y la pantalla tiene que decirlo (ADR-014).
             uncertaintyGatesActive = oodScore != 0f,
             latencyMillis = latencyMillis,
+            correctionOptions = correctionOptions(capture.predictedClassId, top.firstOrNull()?.label),
         )
 
         is ClassificationResult.NotAPest -> ScanUiState.NotAPest(
             captureId = capture.id,
             label = label,
             confidence = confidence,
+            correctionOptions = correctionOptions(capture.predictedClassId, label),
         )
 
         is ClassificationResult.Uncertain -> ScanUiState.Uncertain(
@@ -385,6 +388,12 @@ class ScanViewModel @Inject constructor(
         is ClassificationResult.QualityRejected ->
             ScanUiState.QualityRejected(hint, measured, threshold)
     }
+
+    /** Todas las clases del modelo menos la que acaba de decir. */
+    private fun correctionOptions(predictedClassId: String?, predictedLabel: String?): List<CorrectionOption> =
+        classifier.knownClasses()
+            .filterNot { it.classId == predictedClassId || it.displayName == predictedLabel }
+            .map { CorrectionOption(it.classId, it.displayName) }
 
     private fun DomainError.toErrorState() = ScanUiState.Error(
         message = UiText.Message(message),

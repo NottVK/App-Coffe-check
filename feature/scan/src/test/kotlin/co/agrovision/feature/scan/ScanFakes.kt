@@ -1,5 +1,6 @@
 package co.agrovision.feature.scan
 
+import co.agrovision.core.model.mlmodel.ModelLabel
 import co.agrovision.core.common.AgroResult
 import co.agrovision.core.model.DomainError
 import co.agrovision.core.model.capture.Capture
@@ -63,6 +64,7 @@ class FakeUncertaintyGate(
 class FakeClassifier(
     var version: String? = "2.0.0",
     var inference: RawInference? = null,
+    var classes: List<ModelLabel> = emptyList(),
 ) : PestClassifier {
     var warmUpCalls = 0
     var released = false
@@ -73,6 +75,8 @@ class FakeClassifier(
         inference ?: error("Se pidió una clasificación sin inferencia configurada")
 
     override fun activeModelVersion(): String? = version
+
+    override fun knownClasses(): List<ModelLabel> = classes
 
     override fun release() { released = true }
 }

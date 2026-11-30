@@ -74,7 +74,7 @@ import co.agrovision.core.designsystem.component.SeverityStrip
 import co.agrovision.core.designsystem.component.SeverityStripDensity
 import co.agrovision.core.designsystem.theme.AgroTheme
 import co.agrovision.core.model.pest.PestTaxon
-import co.agrovision.feature.catalog.indicativeSeverity
+import co.agrovision.core.designsystem.component.indicativeSeverity
 import java.time.LocalTime
 
 /**

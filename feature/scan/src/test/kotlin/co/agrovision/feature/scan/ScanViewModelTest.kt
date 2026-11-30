@@ -1,5 +1,7 @@
 package co.agrovision.feature.scan
 
+import co.agrovision.core.model.mlmodel.ModelLabel
+import kotlinx.coroutines.flow.first
 import co.agrovision.core.model.DomainError
 import co.agrovision.core.model.pest.CropType
 import co.agrovision.core.model.pest.PestTaxon
@@ -556,6 +558,39 @@ class ScanViewModelTest {
     // ── Utilidades ───────────────────────────────────────────────────────────
 
     /** ViewModel ya precalentado, en estado `Preview`. */
+    // ── «No es esto» y la ficha ──────────────────────────────────────────────
+
+    @Test
+    fun `No es esto ofrece las otras clases del modelo y guarda la elegida`() = runTest(dispatcher) {
+        classifier.classes = listOf(
+            ModelLabel(0, "roya", "Roya", "pest-roya"),
+            ModelLabel(1, "minador", "Minador de la hoja", "pest-minador"),
+            ModelLabel(2, "sana", "Hoja sana", null),
+        )
+        givenIdentified()
+        val subject = readyViewModel()
+        subject.onIntent(ScanIntent.Capture(image()))
+        val state = assertInstanceOf(ScanUiState.Identified::class.java, subject.state.value)
+
+        assertEquals(listOf("minador", "sana"), state.correctionOptions.map { it.classId })
+
+        subject.onIntent(ScanIntent.CorrectPrediction(state.captureId, "minador"))
+
+        assertEquals(listOf(state.captureId to "minador"), captures.corrected)
+        assertInstanceOf(ScanUiState.Preview::class.java, subject.state.value)
+    }
+
+    @Test
+    fun `Ver ficha navega a la ficha de la afeccion identificada`() = runTest(dispatcher) {
+        givenIdentified()
+        val subject = readyViewModel()
+        subject.onIntent(ScanIntent.Capture(image()))
+
+        subject.onIntent(ScanIntent.OpenPestDetail("pest-roya"))
+
+        assertEquals(ScanEffect.NavigateToPestDetail("pest-roya"), subject.effects.first())
+    }
+
     private fun readyViewModel() = viewModel().also { it.onIntent(ScanIntent.StartCamera) }
 
     private fun givenIdentified(classId: String = "roya") {

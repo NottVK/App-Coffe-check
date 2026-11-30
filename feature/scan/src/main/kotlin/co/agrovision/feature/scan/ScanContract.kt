@@ -73,6 +73,8 @@ sealed interface ScanUiState {
          * una sola vez por captura y sobrevive a los cambios de regla.
          */
         val leafDamage: LeafDamage? = null,
+        /** Otras clases del modelo, por si el productor dice «No es esto». */
+        val correctionOptions: List<CorrectionOption> = emptyList(),
     ) : ScanUiState
 
     /** La clase de rechazo ganó: lo que hay en la imagen no es una plaga. Es un
@@ -81,6 +83,7 @@ sealed interface ScanUiState {
         val captureId: String,
         val label: String,
         val confidence: Float,
+        val correctionOptions: List<CorrectionOption> = emptyList(),
     ) : ScanUiState
 
     /**
@@ -129,6 +132,10 @@ sealed interface ScanUiState {
  * estimación junto con los datos con que se calculó ([inputs]): el resultado
  * nunca se muestra desligado de sus parámetros.
  */
+/** Una respuesta posible a «¿Qué crees que es?». */
+@Immutable
+data class CorrectionOption(val classId: String, val label: String)
+
 @Immutable
 data class ZoneAvailability(
     val rule: ZoneRule,
@@ -172,6 +179,7 @@ sealed interface ScanIntent {
     data class ConfirmPrediction(val captureId: String) : ScanIntent
     data class CorrectPrediction(val captureId: String, val classId: String) : ScanIntent
     data class CreateReviewRequest(val captureId: String) : ScanIntent
+    data class OpenPestDetail(val pestId: String) : ScanIntent
     data object Retry : ScanIntent
     data object DismissResult : ScanIntent
 

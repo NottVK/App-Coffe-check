@@ -1,5 +1,12 @@
 package co.agrovision.navigation
 
+import android.widget.Toast
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import co.agrovision.core.designsystem.text.resolve
+import co.agrovision.core.common.UiText
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -57,6 +64,16 @@ fun ScanRoute(
     // entrada a la pantalla, no en cada recomposición.
     LaunchedEffect(Unit) { viewModel.onIntent(ScanIntent.StartCamera) }
 
+    var message by remember { mutableStateOf<UiText?>(null) }
+    val context = LocalContext.current
+    message?.let { pending ->
+        val text = pending.resolve()
+        LaunchedEffect(pending) {
+            Toast.makeText(context, text, Toast.LENGTH_LONG).show()
+            message = null
+        }
+    }
+
     LaunchedEffect(Unit) {
         viewModel.effects.collect { effect ->
             when (effect) {
@@ -64,7 +81,7 @@ fun ScanRoute(
                 // La captura YA quedó guardada en Room: la solicitud parte de
                 // ella y le suma las cuatro tomas guiadas.
                 is ScanEffect.NavigateToReviewRequest -> onReviewRequest(effect.captureId)
-                is ScanEffect.ShowMessage -> Unit
+                is ScanEffect.ShowMessage -> message = effect.message
                 ScanEffect.RequestCameraPermission -> Unit
             }
         }

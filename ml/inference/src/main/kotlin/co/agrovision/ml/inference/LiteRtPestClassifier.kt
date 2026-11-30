@@ -1,6 +1,7 @@
 package co.agrovision.ml.inference
 
 import android.util.Log
+import co.agrovision.core.model.mlmodel.ModelLabel
 import co.agrovision.core.common.AgroConstants
 import co.agrovision.core.common.AgroDispatcher
 import co.agrovision.core.common.Dispatcher
@@ -151,6 +152,8 @@ class LiteRtPestClassifier @Inject constructor(
     }
 
     override fun activeModelVersion(): String? = session?.version
+
+    override fun knownClasses(): List<ModelLabel> = gateHolder.model?.labels.orEmpty()
 
     override fun release() {
         // Se puede llamar desde cualquier hilo (`onCleared()` corre en el principal),

@@ -1,5 +1,6 @@
 package co.agrovision.core.model.port
 
+import co.agrovision.core.model.mlmodel.ModelLabel
 import co.agrovision.core.model.scan.GateDecision
 import co.agrovision.core.model.scan.QualityAssessment
 import co.agrovision.core.model.scan.RawInference
@@ -41,6 +42,9 @@ interface PestClassifier {
 
     /** Versión del modelo en la ranura activa, o null si no hay ninguno válido. */
     fun activeModelVersion(): String?
+
+    /** Clases del modelo activo, para que el productor diga cuál es la correcta. Vacía sin modelo. */
+    fun knownClasses(): List<ModelLabel> = emptyList()
 
     /** Libera la memoria nativa. Se invoca en `onCleared()` del ViewModel. */
     fun release()

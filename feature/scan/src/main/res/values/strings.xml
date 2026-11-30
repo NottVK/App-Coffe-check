@@ -84,4 +84,8 @@
     <string name="dano_preseleccion_auto">Preselección automática según el daño estimado en la foto (~%1$d %%). Puedes cambiarla.</string>
     <string name="zona_escenario_resaltado">Coincide con el daño estimado</string>
     <string name="zona_escenarios_nota_incidencia">Fila resaltada según el daño estimado en la hoja. Las plantas afectadas (incidencia) las sigues indicando tú.</string>
+    <string name="scan_ver_ficha">Ver ficha</string>
+    <string name="scan_que_crees_que_es">¿Qué crees que es?</string>
+    <string name="scan_no_se_agronomo">No sé, que lo revise un agrónomo</string>
+    <string name="scan_volver">Volver</string>
 </resources>
