@@ -43,6 +43,7 @@ class MainActivity : ComponentActivity() {
         // en dispositivos lentos, que son la mayoría del parque objetivo.
         installSplashScreen()
         super.onCreate(savedInstanceState)
+        val actualizacion = ActualizacionApp(this)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
@@ -68,7 +69,15 @@ class MainActivity : ComponentActivity() {
             }
 
             AgroTheme(appearance = appearance) {
-                SplashIntro { AgroVisionNavHost() }
+                SplashIntro {
+                    AgroVisionNavHost(
+                        aviso = {
+                            if (actualizacion.lista) {
+                                BarraActualizacion(actualizacion::instalar, actualizacion::cerrar)
+                            }
+                        },
+                    )
+                }
             }
         }
     }

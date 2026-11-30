@@ -125,6 +125,7 @@ android {
 }
 
 dependencies {
+    implementation(libs.play.app.update)
     implementation(projects.core.model)
     implementation(projects.core.common)
     implementation(projects.core.designsystem)

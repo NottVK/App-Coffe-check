@@ -52,32 +52,6 @@
     "approval": null
   },
   {
-    "id": "Enfermedad_OjodeGallo",
-    "scientificName": "Mycena citricolor",
-    "commonName": "Ojo de Gallo del Café",
-    "localSynonyms": [],
-    "crop": "CAFE",
-    "affectedOrgans": [
-      "HOJA"
-    ],
-    "description": "Esta enfermedad se caracteriza por manchas circulares de color marrón oscuro en las hojas, que pueden provocar la muerte del tejido afectado y una severa defoliación. Las manchas a menudo tienen un borde más claro y un centro más oscuro, lo que les da un aspecto distintivo.",
-    "recommendations": [
-      {
-        "kind": "QUIMICO",
-        "summary": "Para controlar el ojo de gallo del café, es fundamental mantener el cultivo en zonas sombreadas, con un 30-40% de sombra, lo que ayuda a reducir la humedad excesiva.",
-        "detail": "Para controlar el ojo de gallo del café, es fundamental mantener el cultivo en zonas sombreadas, con un 30-40% de sombra, lo que ayuda a reducir la humedad excesiva. El control de malezas es crucial, ya que estas pueden ser hospedadoras de hongos que afectan la planta. Las aplicaciones de fungicidas con altas concentraciones de cobre y azufre también son efectivas para prevenir y controlar esta enfermedad."
-      }
-    ],
-    "images": [
-      "Enfermedad_OjodeGallo_img1.jpg",
-      "Enfermedad_OjodeGallo_img2.jpg"
-    ],
-    "version": 1,
-    "kind": "Enfermedad",
-    "reference": "",
-    "approval": null
-  },
-  {
     "id": "Enfermedad_Antracnosis",
     "scientificName": "Colletotrichum spp.",
     "commonName": "Antracnosis del Café",

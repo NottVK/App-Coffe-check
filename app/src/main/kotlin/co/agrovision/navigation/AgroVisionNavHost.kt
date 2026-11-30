@@ -1,5 +1,6 @@
 package co.agrovision.navigation
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
@@ -135,6 +136,8 @@ private fun NavHostController.navigateToTab(route: String) {
 @Composable
 fun AgroVisionNavHost(
     navController: NavHostController = rememberNavController(),
+    // Se dibuja sobre la barra inferior: empuja el contenido en vez de taparlo
+    aviso: @Composable () -> Unit = {},
 ) {
     val backStack by navController.currentBackStackEntryAsState()
     val currentRoute = backStack?.destination
@@ -156,40 +159,43 @@ fun AgroVisionNavHost(
                 // Barra un escalón más clara que el fondo, con el indicador en
                 // el tono tenue de marca: la navegación es territorio de marca
                 // (§11.1), pero en voz baja.
-                NavigationBar(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                    tonalElevation = 0.dp,
-                ) {
-                    BOTTOM_DESTINATIONS.forEach { destination ->
-                        val selected = currentRoute?.hierarchy
-                            ?.any { it.route == destination.route } == true
-                        NavigationBarItem(
-                            selected = selected,
-                            onClick = { navController.navigateToTab(destination.route) },
-                            icon = {
-                                val count = if (destination.route == AgroVisionDestinations.REVIEW_LIST) unread else 0
-                                BadgedBox(
-                                    badge = {
-                                        if (count > 0) {
-                                            Badge(
-                                                containerColor = AgroTheme.semantic.accent,
-                                                contentColor = AgroTheme.semantic.onAccent,
-                                            ) { Text(count.toString()) }
-                                        }
-                                    },
-                                ) {
-                                    Icon(destination.icon, contentDescription = null)
-                                }
-                            },
-                            label = { Text(stringResource(destination.labelRes)) },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                selectedTextColor = MaterialTheme.colorScheme.onSurface,
-                                indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                                unselectedIconColor = AgroTheme.semantic.mutedText,
-                                unselectedTextColor = AgroTheme.semantic.mutedText,
-                            ),
-                        )
+                Column {
+                    aviso()
+                    NavigationBar(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                        tonalElevation = 0.dp,
+                    ) {
+                        BOTTOM_DESTINATIONS.forEach { destination ->
+                            val selected = currentRoute?.hierarchy
+                                ?.any { it.route == destination.route } == true
+                            NavigationBarItem(
+                                selected = selected,
+                                onClick = { navController.navigateToTab(destination.route) },
+                                icon = {
+                                    val count = if (destination.route == AgroVisionDestinations.REVIEW_LIST) unread else 0
+                                    BadgedBox(
+                                        badge = {
+                                            if (count > 0) {
+                                                Badge(
+                                                    containerColor = AgroTheme.semantic.accent,
+                                                    contentColor = AgroTheme.semantic.onAccent,
+                                                ) { Text(count.toString()) }
+                                            }
+                                        },
+                                    ) {
+                                        Icon(destination.icon, contentDescription = null)
+                                    }
+                                },
+                                label = { Text(stringResource(destination.labelRes)) },
+                                colors = NavigationBarItemDefaults.colors(
+                                    selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    selectedTextColor = MaterialTheme.colorScheme.onSurface,
+                                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                                    unselectedIconColor = AgroTheme.semantic.mutedText,
+                                    unselectedTextColor = AgroTheme.semantic.mutedText,
+                                ),
+                            )
+                        }
                     }
                 }
             }

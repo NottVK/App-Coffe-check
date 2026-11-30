@@ -10,7 +10,7 @@
       `applicationId`, no la etiqueta. Pero sí lo nota el usuario, así que queda
       registrado aquí como decisión, no como descuido.
     -->
-    <string name="app_name">CoffeCheck</string>
+    <string name="app_name">Coffee Check</string>
 
     <!-- ── Inicio ─────────────────────────────────────────────────────────── -->
     <string name="home_saludo_manana">Buenos días</string>
@@ -105,4 +105,7 @@
     <string name="ajustes_cuenta_eliminada">Tu cuenta y tus datos fueron eliminados.</string>
     <string name="ajustes_cuenta_sin_sesion">Para eliminar tu cuenta entra de nuevo con tu número, o hazlo en agrovision.sbs/eliminar-cuenta.</string>
     <string name="ajustes_cuenta_fallo">No se pudo eliminar la cuenta. Revisa tu internet e inténtalo de nuevo.</string>
+    <string name="actualizacion_lista">La nueva versión ya está lista.</string>
+    <string name="actualizacion_reiniciar">Reiniciar</string>
+    <string name="actualizacion_cerrar">Cerrar</string>
 </resources>

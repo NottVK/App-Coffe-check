@@ -29,7 +29,7 @@ class CatalogSyncTest {
         val dir = Files.createTempDirectory("catalog-test").toFile()
         try {
             val seed = Json.parseToJsonElement(File("../../app/src/main/assets/catalog/pests.json").readText()).jsonArray
-            assertEquals(8, seed.size)
+            assertEquals(7, seed.size)
             val rows = mutableMapOf<String, PestTaxon>()
             seed.forEach { element ->
                 val o = element.jsonObject
@@ -70,7 +70,7 @@ class CatalogSyncTest {
             assertTrue(sync.sync())
             val second = server.takeRequest(); assertEquals("/api/public/v1/pests/sync?since=1700000000123", second.path)
             assertEquals("\"v1\"", second.getHeader("If-None-Match"))
-            assertEquals(8, rows.size)
+            assertEquals(7, rows.size)
             assertTrue(sync.sync()); server.takeRequest()
             assertEquals(CatalogCursor(1700000000123L, "\"v1\""), cursor)
             coVerify(exactly = 2) { repo.upsertAll(any()) }
