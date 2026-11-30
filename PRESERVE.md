@@ -31,31 +31,40 @@ Todo lo demás cambia. Ese es el encargo.
 
 ---
 
+> **Verificado el 2026-11-30 en la app instalada desde Play** (versionCode 2, versionName 1.1): usa Firma de apps
+> de Play (lo que reciben los usuarios va firmado por Google, SHA-256 773E6B97…EE63165) y su lanzador es
+> `io.ionic.coffee.MainActivity`.
+>
+> **Corrección del 2026-11-30.** La app publicada en Google Play es `com.coffeecheck.app`
+> (https://play.google.com/store/apps/details?id=com.coffeecheck.app). `io.ionic.starter` era el valor por
+> defecto de la plantilla y no existe en Play. El `applicationId` del contrato se actualizó; las huellas de
+> firma de abajo siguen sin confirmarse contra Play Console.
+
 ## 1. Contrato legible por máquina
 
 `verifyPublishedIdentity` parsea **exclusivamente** el bloque delimitado abajo.
 El resto del documento es para personas.
 
 <!-- CONTRATO-INICIO -->
-applicationId: io.ionic.starter
+applicationId: com.coffeecheck.app
 versionCode: 2
-versionName: 1.0.1
+versionName: 1.1
 minSdkVersion: 22
 targetSdkVersion: 34
-signingSha1: A8:B4:D1:C5:1B:90:63:55:21:29:E2:BC:52:DB:34:77:62:D0:B0:E0
-signingSha256: 82:06:05:BC:A4:DB:8D:93:63:40:59:E1:3D:F4:A1:BD:3D:B3:CF:30:B5:0F:35:18:4F:2C:8E:6A:3F:BE:CC:FB
+uploadCandidateSha1: A8:B4:D1:C5:1B:90:63:55:21:29:E2:BC:52:DB:34:77:62:D0:B0:E0
+uploadCandidateSha256: 82:06:05:BC:A4:DB:8D:93:63:40:59:E1:3D:F4:A1:BD:3D:B3:CF:30:B5:0F:35:18:4F:2C:8E:6A:3F:BE:CC:FB
 signingOwner: CN=Janier Ballesteros, O=Janier Ballesteros, L=Pitalito, ST=Huila, C=57
 signingAlgorithm: SHA256withRSA, RSA 2048
 signingValidUntil: 2050-06-27
-playAppSigning: TODO_CONFIRMAR_EN_PLAY_CONSOLE
+playAppSigning: activo (certificado de Google verificado en un celular)
 roomSchemaVersion: 0
-exported: io.ionic.starter.MainActivity
+exported: io.ionic.coffee.MainActivity
 exportedByLibrary: androidx.profileinstaller.ProfileInstallReceiver
-fileProviderAuthority: io.ionic.starter.fileprovider
-startupAuthority: io.ionic.starter.androidx-startup
+fileProviderAuthority: com.coffeecheck.app.fileprovider
+startupAuthority: com.coffeecheck.app.androidx-startup
 publishedPermission: android.permission.INTERNET
 publishedPermission: android.permission.VIBRATE
-publishedPermission: io.ionic.starter.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION
+publishedPermission: com.coffeecheck.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION
 legacyStorage: CapacitorStorage
 legacyStorageKey: photos
 legacyPhotoDirectory: filesDir

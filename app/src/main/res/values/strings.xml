@@ -97,4 +97,12 @@
     <string name="ajustes_politica_revocar_confirmar">Revocar</string>
     <string name="ajustes_politica_cancelar">Cancelar</string>
     <string name="ajustes_politica_sin_enviar">Se revocó en el teléfono, pero aún no se pudo avisar al servidor. Inicia sesión para completarlo.</string>
+    <string name="ajustes_cuenta_eliminar">Eliminar mi cuenta</string>
+    <string name="ajustes_cuenta_eliminando">Eliminando…</string>
+    <string name="ajustes_cuenta_titulo">¿Eliminar tu cuenta?</string>
+    <string name="ajustes_cuenta_cuerpo">Se borran tu número, tu perfil, tus solicitudes con sus fotos y respuestas, y las detecciones enviadas. No se puede deshacer. El historial de análisis de este celular se conserva.</string>
+    <string name="ajustes_cuenta_confirmar">Eliminar</string>
+    <string name="ajustes_cuenta_eliminada">Tu cuenta y tus datos fueron eliminados.</string>
+    <string name="ajustes_cuenta_sin_sesion">Para eliminar tu cuenta entra de nuevo con tu número, o hazlo en agrovision.sbs/eliminar-cuenta.</string>
+    <string name="ajustes_cuenta_fallo">No se pudo eliminar la cuenta. Revisa tu internet e inténtalo de nuevo.</string>
 </resources>

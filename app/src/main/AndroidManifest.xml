@@ -63,7 +63,7 @@
         <!--
           ⚠️ ESTE ALIAS ES OBLIGATORIO. No lo borres «porque parece redundante».
 
-          La app publicada exporta `io.ionic.starter.MainActivity` como LANZADOR.
+          La app publicada exporta `io.ionic.coffee.MainActivity` como LANZADOR.
           Ese nombre de componente está guardado en:
             · los accesos directos que los usuarios anclaron a su pantalla de inicio
             · el historial del lanzador
@@ -83,7 +83,7 @@
           publicado.
         -->
         <activity-alias
-            android:name="io.ionic.starter.MainActivity"
+            android:name="io.ionic.coffee.MainActivity"
             android:targetActivity="co.agrovision.MainActivity"
             android:exported="true"
             android:label="@string/app_name">
@@ -104,7 +104,7 @@
 
         <!--
           FileProvider. La autoridad se conserva EXACTA: `${applicationId}` se
-          expande a `io.ionic.starter`, igual que en la app publicada. Cualquier
+          expande a `com.coffeecheck.app`, igual que en la app publicada. Cualquier
           URI que se haya persistido apunta ahí.
         -->
         <provider

@@ -1,5 +1,6 @@
 package co.agrovision.network.api
 
+import retrofit2.http.HTTP
 import co.agrovision.network.api.dto.CaptureBatchRequestDto
 import co.agrovision.network.api.dto.ConsentRevocationDto
 import co.agrovision.network.api.dto.DataPolicyAcceptanceDto
@@ -110,4 +111,7 @@ interface AgroVisionApiService {
 
     @POST("auth/politica-datos/revocar")
     suspend fun revokeDataPolicy(): Response<Unit>
+
+    @HTTP(method = "DELETE", path = "productores/me", hasBody = true)
+    suspend fun deleteAccount(@Body body: ConsentRevocationDto): Response<Unit>
 }

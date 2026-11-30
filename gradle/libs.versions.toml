@@ -2,8 +2,8 @@
 
 [versions]
 # ── SDK ──
-compileSdk = "35"
-targetSdk = "35"
+compileSdk = "36"
+targetSdk = "36"
 # ⚠️ INVARIANTE PLAY STORE — ver ADR-012 y PRESERVE.md §3.
 #
 # La app publicada declara minSdkVersion 22 (Android 5.1). El documento de
@@ -19,7 +19,7 @@ targetSdk = "35"
 minSdk = "22"
 
 # ── Cadena de herramientas ──
-agp = "8.7.3"
+agp = "8.9.3"
 kotlin = "2.1.0"
 ksp = "2.1.0-1.0.29"
 javaVersion = "17"

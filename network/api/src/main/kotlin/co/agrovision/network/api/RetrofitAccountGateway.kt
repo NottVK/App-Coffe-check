@@ -144,6 +144,11 @@ class RetrofitAccountGateway @Inject constructor(
             call { api.revokeDataPolicy() }.unit()
         }
 
+    override suspend fun deleteAccount(): AgroResult<Unit, DomainError> =
+        withContext(io) {
+            call { api.deleteAccount(ConsentRevocationDto(confirmacion = true)) }.unit()
+        }
+
     // ── Utilidades ───────────────────────────────────────────────────────────
 
     /** Devuelve la respuesta entera si fue 2xx, o el error de dominio. */

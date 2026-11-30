@@ -2,7 +2,7 @@
 <!--
   Rutas del FileProvider.
 
-  ⚠️ La autoridad `io.ionic.starter.fileprovider` se conserva de la app publicada
+  ⚠️ La autoridad `com.coffeecheck.app.fileprovider` se conserva de la app publicada
   (PRESERVE.md §8): cualquier URI que se haya persistido apunta ahí.
 
   Se exponen únicamente los subdirectorios de `filesDir` que el refactor usa. NO

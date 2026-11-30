@@ -1,5 +1,7 @@
 package co.agrovision.sync.worker
 
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.ExistingPeriodicWorkPolicy
 import android.content.Context
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
@@ -79,6 +81,22 @@ class SyncScheduler @Inject constructor(
     }
 
     /**
+     * Revisión cada hora, con la app cerrada, para avisar cuando el agrónomo responde. Una hora y no menos:
+     * los fabricantes frenan lo que corre muy seguido, y una respuesta no es urgente al minuto.
+     * `KEEP`: reabrir la app no reinicia la cuenta de la hora.
+     */
+    fun schedulePeriodicReviewCheck() {
+        val constraints = Constraints.Builder()
+            .setRequiredNetworkType(NetworkType.CONNECTED)
+            .build()
+        val request = PeriodicWorkRequestBuilder<SyncWorker>(REVIEW_CHECK_HOURS, TimeUnit.HOURS)
+            .setConstraints(constraints)
+            .addTag(TAG_SYNC)
+            .build()
+        workManager.enqueueUniquePeriodicWork(WORK_REVIEW_CHECK, ExistingPeriodicWorkPolicy.KEEP, request)
+    }
+
+    /**
      * Reglas de «zona a vigilar», en su propio trabajo único: ni retrasan el
      * reintento de la cola ni ocupan el hueco `KEEP` de [scheduleOpportunistic].
      * Misma restricción de red que la cola (ADR-008): son unos pocos KB.
@@ -134,6 +152,8 @@ class SyncScheduler @Inject constructor(
 
     private companion object {
         const val WORK_SYNC = "agrovision.sync"
+        const val WORK_REVIEW_CHECK = "agrovision.review-check"
+        const val REVIEW_CHECK_HOURS = 1L
         const val WORK_MODEL = "agrovision.model-check"
         const val TAG_SYNC = "sync"
         const val TAG_MODEL = "model"

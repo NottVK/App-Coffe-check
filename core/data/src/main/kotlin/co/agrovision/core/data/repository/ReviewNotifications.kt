@@ -45,7 +45,8 @@ class ReviewNotifications @Inject constructor(
                 PendingIntent.getActivity(context, 0, it, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             }
             val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-                .setSmallIcon(android.R.drawable.ic_dialog_info)
+                .setSmallIcon(R.drawable.ic_notificacion)
+                .setColor(NOTIFICATION_COLOR)
                 .setContentTitle(context.getString(R.string.review_notification_title))
                 .setContentText(context.getString(R.string.review_notification_body))
                 .setContentIntent(contentIntent)
@@ -65,5 +66,6 @@ class ReviewNotifications @Inject constructor(
 
     private companion object {
         const val CHANNEL_ID = "review_responses"
+        val NOTIFICATION_COLOR = 0xFF1F6B45.toInt()
     }
 }

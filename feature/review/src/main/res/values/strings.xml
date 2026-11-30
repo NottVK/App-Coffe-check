@@ -193,7 +193,7 @@
     <string name="politica_facultativo_titulo">6. Respuestas facultativas</string>
     <string name="politica_facultativo_cuerpo">Autorizar el tratamiento es voluntario, pero sin la autorización no podemos atender tus solicitudes de revisión. Puedes seguir usando el escaneo y el catálogo de plagas sin crear cuenta.</string>
     <string name="politica_contacto_titulo">7. Cómo ejercer tus derechos</string>
-    <string name="politica_contacto_cuerpo">Escribe al canal de atención de protección de datos del SENA: [CANAL DE CONTACTO DE PROTECCIÓN DE DATOS DEL SENA]. Atenderemos tu consulta o reclamo dentro de los plazos de la ley.</string>
+    <string name="politica_contacto_cuerpo">Escribe al correo de ayuda publicado en la ficha de Coffee Check en Google Play, o acude al SENA en Pitalito (Huila). Puedes eliminar tu cuenta y tus datos en Ajustes › Eliminar mi cuenta o en agrovision.sbs/eliminar-cuenta. Atenderemos tu consulta o reclamo dentro de los plazos de la ley.</string>
     <string name="politica_vigencia_titulo">8. Vigencia y cambios</string>
     <string name="politica_vigencia_cuerpo">Conservamos tus datos mientras mantengas tu cuenta y sea necesario para las finalidades descritas. Si esta política cambia, te la volveremos a mostrar y te pediremos aceptarla de nuevo.</string>
 </resources>

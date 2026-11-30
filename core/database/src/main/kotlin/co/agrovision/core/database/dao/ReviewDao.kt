@@ -165,6 +165,10 @@ interface ReviewDao {
     suspend fun imagePathsOf(id: String): List<ReviewImagePaths>
 
     /** Las imágenes se borran en cascada con la solicitud. */
+    /** Al eliminar la cuenta: las solicitudes ya no existen en el servidor. */
+    @Query("DELETE FROM review_requests")
+    suspend fun deleteAll()
+
     @Query("DELETE FROM review_requests WHERE id = :id")
     suspend fun deleteById(id: String)
 

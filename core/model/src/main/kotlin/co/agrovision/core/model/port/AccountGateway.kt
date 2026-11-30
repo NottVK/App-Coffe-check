@@ -35,6 +35,9 @@ interface AccountGateway {
 
     /** Retira la autorización de tratamiento de datos en el servidor. */
     suspend fun revokeDataPolicy(): AgroResult<Unit, DomainError>
+
+    /** Borra en el servidor la cuenta del productor y sus datos. */
+    suspend fun deleteAccount(): AgroResult<Unit, DomainError>
 }
 
 enum class ProfileRegistration {

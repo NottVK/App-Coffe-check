@@ -1,5 +1,7 @@
 package co.agrovision.settings
 
+import co.agrovision.core.model.identity.UserTier
+import co.agrovision.core.model.DomainError
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -39,10 +41,14 @@ data class SettingsUiState(
     val dataPolicyAcceptedAtEpochMillis: Long? = null,
     /** La revocación no llegó al servidor: la interfaz no puede darla por hecha. */
     val policyNotSynced: Boolean = false,
+    val hasAccount: Boolean = false,
+    val deletion: AccountDeletion = AccountDeletion.IDLE,
     val model: ModelStatusUi = ModelStatusUi(),
 )
 
 /** Qué está haciendo la búsqueda manual de actualizaciones del modelo. */
+enum class AccountDeletion { IDLE, DELETING, DONE, NEEDS_SIGN_IN, FAILED }
+
 enum class ModelCheckPhase { IDLE, CHECKING, UP_TO_DATE, UPDATED, REQUIRES_APP_UPDATE, FAILED }
 
 @Immutable
@@ -73,12 +79,13 @@ class SettingsViewModel @Inject constructor(
 
     private val consentNotSynced = MutableStateFlow(false)
     private val policyNotSynced = MutableStateFlow(false)
+    private val deletion = MutableStateFlow(AccountDeletion.IDLE)
     private val modelCheck = MutableStateFlow(ModelStatusUi())
 
     val state: StateFlow<SettingsUiState> = combine(
         settings.observe(),
         account.observe(),
-        combine(consentNotSynced, policyNotSynced) { consent, policy -> consent to policy },
+        combine(consentNotSynced, policyNotSynced, deletion) { consent, policy, deleting -> Triple(consent, policy, deleting) },
         registry.observeState(),
         modelCheck,
     ) { preferences, current, unsynced, registryState, check ->
@@ -89,6 +96,8 @@ class SettingsViewModel @Inject constructor(
             dataPolicyVersion = current.dataPolicyVersion,
             dataPolicyAcceptedAtEpochMillis = current.dataPolicyAcceptedAtEpochMillis,
             policyNotSynced = unsynced.second || current.policyRevocationPending,
+            hasAccount = current.tier != UserTier.T0_ANONIMO,
+            deletion = unsynced.third,
             model = check.copy(
                 activeVersion = registryState.active?.version,
                 installedAtEpochMillis = registryState.active?.installedAtEpochMillis ?: 0L,
@@ -133,6 +142,19 @@ class SettingsViewModel @Inject constructor(
     }
 
     /** Búsqueda manual: salta el límite de 24 h y, si hay versión nueva, la instala. */
+    fun deleteAccount() {
+        if (deletion.value == AccountDeletion.DELETING) return
+        deletion.value = AccountDeletion.DELETING
+        viewModelScope.launch {
+            deletion.value = when (val result = account.deleteAccount()) {
+                is AgroResult.Success -> AccountDeletion.DONE
+                is AgroResult.Failure ->
+                    if (result.error == DomainError.NotSignedIn) AccountDeletion.NEEDS_SIGN_IN
+                    else AccountDeletion.FAILED
+            }
+        }
+    }
+
     fun checkModelNow() {
         if (modelCheck.value.phase == ModelCheckPhase.CHECKING) return
         modelCheck.value = ModelStatusUi(phase = ModelCheckPhase.CHECKING)

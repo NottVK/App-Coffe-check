@@ -21,7 +21,7 @@ import dagger.hilt.android.AndroidEntryPoint
  * Única actividad de la aplicación.
  *
  * ⚠️ **No la renombres ni la exportes.** El lanzador publicado es
- * `io.ionic.starter.MainActivity`, y esa continuidad la mantiene el
+ * `io.ionic.coffee.MainActivity`, y esa continuidad la mantiene el
  * `<activity-alias>` del manifiesto. Ver `PRESERVE.md` §8 y el comentario del
  * manifiesto.
  *

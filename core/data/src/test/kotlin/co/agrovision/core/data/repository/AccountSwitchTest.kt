@@ -104,5 +104,6 @@ class AccountSwitchTest {
         override suspend fun setTrainingConsent(granted: Boolean) = AgroResult.unit
         override suspend fun acceptDataPolicy(version: String) = AgroResult.unit
         override suspend fun revokeDataPolicy() = AgroResult.unit
+        override suspend fun deleteAccount() = AgroResult.unit
     }
 }

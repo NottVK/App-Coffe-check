@@ -231,6 +231,7 @@ fun SettingsScreen(
             OutlinedButton(onClick = onOpenPolicy, modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.ajustes_politica_leer))
             }
+            DeleteAccountBlock(state.hasAccount, state.deletion, viewModel::deleteAccount)
             if (state.dataPolicyVersion != null) {
                 TextButton(onClick = { confirmRevoke = true }, modifier = Modifier.fillMaxWidth()) {
                     Text(
@@ -417,3 +418,48 @@ private fun formatDay(epochMillis: Long): String =
 private fun formatDate(epochMillis: Long): String =
     java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT)
         .format(java.util.Date(epochMillis))
+
+/** Eliminar la cuenta y sus datos (habeas data y requisito de Google Play). */
+@Composable
+private fun DeleteAccountBlock(hasAccount: Boolean, deletion: AccountDeletion, onDelete: () -> Unit) {
+    var confirm by remember { mutableStateOf(false) }
+    val message = when (deletion) {
+        AccountDeletion.DONE -> R.string.ajustes_cuenta_eliminada
+        AccountDeletion.NEEDS_SIGN_IN -> R.string.ajustes_cuenta_sin_sesion
+        AccountDeletion.FAILED -> R.string.ajustes_cuenta_fallo
+        else -> null
+    }
+    message?.let { Text(text = stringResource(it), style = MaterialTheme.typography.bodyMedium) }
+    if (!hasAccount) return
+    TextButton(
+        onClick = { confirm = true },
+        enabled = deletion != AccountDeletion.DELETING,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Text(
+            text = stringResource(
+                if (deletion == AccountDeletion.DELETING) R.string.ajustes_cuenta_eliminando
+                else R.string.ajustes_cuenta_eliminar,
+            ),
+            color = MaterialTheme.colorScheme.error,
+        )
+    }
+    if (confirm) {
+        AlertDialog(
+            onDismissRequest = { confirm = false },
+            title = { Text(stringResource(R.string.ajustes_cuenta_titulo)) },
+            text = { Text(stringResource(R.string.ajustes_cuenta_cuerpo)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirm = false
+                    onDelete()
+                }) {
+                    Text(stringResource(R.string.ajustes_cuenta_confirmar), color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirm = false }) { Text(stringResource(R.string.ajustes_politica_cancelar)) }
+            },
+        )
+    }
+}

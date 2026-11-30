@@ -245,6 +245,10 @@ interface AccountRepository {
      *  (sin red o con la sesión vencida). Sin sesión no hace nada: se reintentan
      *  en la siguiente sincronización. */
     suspend fun retryPendingRevocations()
+
+    /** Elimina la cuenta en el servidor y, solo si el servidor confirma, la sesión y los datos de la
+     *  cuenta en el teléfono. El historial de análisis se queda en el dispositivo. */
+    suspend fun deleteAccount(): AgroResult<Unit, DomainError>
 }
 
 interface ModelRegistryRepository {

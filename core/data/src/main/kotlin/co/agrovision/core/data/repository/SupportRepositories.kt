@@ -230,6 +230,21 @@ class AccountRepositoryImpl @Inject constructor(
         return result
     }
 
+    override suspend fun deleteAccount(): AgroResult<Unit, DomainError> {
+        if (tokens.accessToken() == null) return AgroResult.failure(DomainError.NotSignedIn)
+        val result = expireSessionOn(gateway.deleteAccount())
+        // Sin confirmación del servidor no se toca nada: el productor puede reintentar
+        if (result is AgroResult.Failure) return result
+
+        tokens.clear()
+        captureDao.skipUnsent()
+        reviewDao.deleteAll()
+        cursors.delete(SyncCursorEntity.RESOURCE_RESOLUTIONS)
+        settings.update { it.copy(trainingConsent = false, locationShareConsentAtEpochMillis = null) }
+        store.update { Account.anonymous(it.deviceId) }
+        return AgroResult.unit
+    }
+
     override suspend fun retryPendingRevocations() {
         if (tokens.accessToken() == null) return
         val current = store.current()
