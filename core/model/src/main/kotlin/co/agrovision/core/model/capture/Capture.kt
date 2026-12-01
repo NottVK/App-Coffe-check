@@ -6,7 +6,6 @@ import co.agrovision.core.model.pest.PlantOrgan
 import co.agrovision.core.model.scan.Embedding
 import co.agrovision.core.model.scan.GateOutcome
 import co.agrovision.core.model.scan.Prediction
-import kotlin.math.round
 
 /**
  * Un escaneo persistido. La fila existe antes de que se intente cualquier
@@ -80,30 +79,35 @@ enum class SyncState {
 /**
  * Coordenada del lote.
  *
- * La ubicación es opcional y se pide en contexto, nunca al arrancar. El
- * productor puede además elegir precisión reducida: en un conflicto de tierras
- * o frente a un comprador, la coordenada exacta de un lote es información
- * sensible, y no es asunto nuestro decidir por él (§12.2).
+ * La ubicación es opcional y se pide en contexto, nunca al arrancar. Cuando
+ * se usa, siempre es la coordenada exacta (§12.2).
+ *
+ * [isExact] es falso solo en las filas anteriores a esta distinción, de las que
+ * no se sabe si se guardaron redondeadas. Una coordenada no exacta jamás se
+ * envía como si lo fuera.
  */
 data class GeoPoint(
     val latitude: Double,
     val longitude: Double,
     val accuracyMeters: Float?,
-) {
-    fun withPrecision(precision: LocationPrecision): GeoPoint = when (precision) {
-        LocationPrecision.EXACT -> this
-        LocationPrecision.VEREDA -> {
-            val grid = AgroConstants.Location.COARSE_GRID_DEGREES
-            GeoPoint(
-                latitude = round(latitude / grid) * grid,
-                longitude = round(longitude / grid) * grid,
-                accuracyMeters = null,
-            )
-        }
-    }
-}
+    /** Solo si el fix la trae (`Location.hasAltitude()`). */
+    val altitudeMeters: Double? = null,
+    /** El sistema marcó el fix como simulado (`isMock` / `isFromMockProvider`). */
+    val isMock: Boolean = false,
+    val isExact: Boolean = true,
+)
 
-enum class LocationPrecision {
-    EXACT,
-    VEREDA,
-}
+/**
+ * Versión aproximada de la coordenada: redondeada a unos 1,1 km (dos decimales), sin altitud ni
+ * precisión del fix y marcada como no exacta. Es lo único que sale del teléfono con una captura si el
+ * productor no autorizó compartir su ubicación exacta (§12.2): la finca no se puede ubicar con ella.
+ */
+fun GeoPoint.coarsened(): GeoPoint = copy(
+    latitude = kotlin.math.round(latitude * COARSE_FACTOR) / COARSE_FACTOR,
+    longitude = kotlin.math.round(longitude * COARSE_FACTOR) / COARSE_FACTOR,
+    accuracyMeters = null,
+    altitudeMeters = null,
+    isExact = false,
+)
+
+private const val COARSE_FACTOR = 100.0

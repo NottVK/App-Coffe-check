@@ -62,11 +62,22 @@ interface CaptureRepository {
         countsAsAttempt: Boolean = true,
     )
 
+    /** Devuelve a la cola lo que quedó en UPLOADING porque el proceso murió a
+     *  mitad del envío: nadie más lo volvería a recoger. */
+    suspend fun requeueStuckUploads()
+
+    /** El productor revocó el consentimiento: lo que no se subió ya no se sube. */
+    suspend fun skipUnsent()
+
     suspend fun confirmPrediction(id: String): AgroResult<Unit, DomainError>
 
     suspend fun correctPrediction(id: String, classId: String): AgroResult<Unit, DomainError>
 
     suspend fun purgeExpired(nowEpochMillis: Long): Int
+
+    /** El productor borra un análisis de su historial. Quita la fila y las
+     *  imágenes, salvo las que una solicitud de revisión aún necesita. */
+    suspend fun delete(id: String)
 }
 
 interface PestCatalogRepository {
@@ -99,6 +110,9 @@ interface ReviewRequestRepository {
 
     fun observeUnreadResolutions(): Flow<List<ReviewRequest>>
 
+    /** Solicitudes en cola local (PENDING): lo que el envío en primer plano vigila. */
+    fun observePendingCount(): Flow<Int>
+
     suspend fun save(request: ReviewRequest): AgroResult<Unit, DomainError>
 
     suspend fun nextBatchToUpload(limit: Int, nowEpochMillis: Long): List<ReviewRequest>
@@ -112,6 +126,8 @@ interface ReviewRequestRepository {
         error: String? = null,
         nextAttemptAtEpochMillis: Long? = null,
         status: ReviewStatus? = null,
+        /** `false` devuelve la fila a la cola sin gastar un reintento (límite de ritmo del servidor). */
+        countsAsAttempt: Boolean = true,
     )
 
     /**
@@ -127,6 +143,10 @@ interface ReviewRequestRepository {
     suspend fun updateStatusCursor(sinceEpochMillis: Long)
 
     suspend fun markResolutionRead(id: String)
+
+    /** El productor quita una solicitud de su lista. Borra solo la copia del
+     *  teléfono —el servidor conserva la suya— y las imágenes que nadie más use. */
+    suspend fun delete(id: String)
 }
 
 /**
@@ -201,12 +221,34 @@ interface AccountRepository {
      */
     suspend fun markSessionExpired()
 
-    /** Variedad y edad del cafetal. Solo locales: ver `withFarmContext`. */
-    suspend fun updateFarmDetails(variety: CoffeeVariety, age: PlantingAge)
+    /** Variedad y edad del cafetal. Solo locales: ver `withFarmContext`. Lo que
+     *  llega nulo se deja como estaba. */
+    suspend fun updateFarmDetails(variety: CoffeeVariety? = null, age: PlantingAge? = null)
 
     /** La revocación tiene que llegar al servidor: si falla, se devuelve el error
      *  para que la interfaz no la dé por hecha. */
     suspend fun setTrainingConsent(granted: Boolean): AgroResult<Unit, DomainError>
+
+    /**
+     * Habeas data: registra en el servidor que el productor aceptó la política
+     * vigente y solo entonces la guarda en el teléfono. Primero el servidor,
+     * porque es donde queda la prueba de la autorización.
+     */
+    suspend fun acceptDataPolicy(): AgroResult<Unit, DomainError>
+
+    /** Retira la autorización. Local primero, como el consentimiento de
+     *  entrenamiento; si el servidor no se entera, se devuelve el error para que
+     *  la interfaz no lo dé por hecho. */
+    suspend fun revokeDataPolicy(): AgroResult<Unit, DomainError>
+
+    /** Reintenta avisar al servidor de las revocaciones que quedaron pendientes
+     *  (sin red o con la sesión vencida). Sin sesión no hace nada: se reintentan
+     *  en la siguiente sincronización. */
+    suspend fun retryPendingRevocations()
+
+    /** Elimina la cuenta en el servidor y, solo si el servidor confirma, la sesión y los datos de la
+     *  cuenta en el teléfono. El historial de análisis se queda en el dispositivo. */
+    suspend fun deleteAccount(): AgroResult<Unit, DomainError>
 }
 
 interface ModelRegistryRepository {
@@ -216,8 +258,9 @@ interface ModelRegistryRepository {
     suspend fun currentState(): ModelRegistryState
 
     /** Consulta el manifiesto. Es la ÚNICA llamada de red del subsistema de
-     *  modelos, y vive fuera de los módulos aislados a propósito. */
-    suspend fun fetchManifest(): AgroResult<ModelManifest, DomainError>
+     *  modelos, y vive fuera de los módulos aislados a propósito.
+     *  `null` si el servidor aún no ha publicado ningún modelo (204). */
+    suspend fun fetchManifest(): AgroResult<ModelManifest?, DomainError>
 
     /**
      * Descarga, verifica SHA-256 en flujo, verifica firma Ed25519, escribe en la
@@ -240,6 +283,28 @@ interface LocationProvider {
     /** Devuelve null si no hay permiso, no hay consentimiento o no hay fix
      *  reciente. Nunca bloquea la captura: la ubicación es opcional. */
     suspend fun currentLocation(): GeoPoint?
+
+    /**
+     * Fix nuevo de GPS con la máxima precisión, para una Solicitud de Revisión.
+     * Espera hasta [timeout]; a diferencia de [currentLocation] sí puede tardar,
+     * porque ahí el productor está esperando la respuesta y puede reintentar.
+     */
+    suspend fun acquireExactFix(
+        timeout: kotlin.time.Duration = co.agrovision.core.common.AgroConstants.Location.FIX_TIMEOUT,
+    ): FixResult
+}
+
+sealed interface FixResult {
+    data class Fix(val point: GeoPoint) : FixResult
+
+    /** Sin permiso de ubicación precisa. */
+    data object PermissionDenied : FixResult
+
+    /** El GPS está apagado en el teléfono. */
+    data object GpsDisabled : FixResult
+
+    /** No llegó ningún fix a tiempo (cielo cubierto, cañada). */
+    data object TimedOut : FixResult
 }
 
 interface ConnectivityMonitor {

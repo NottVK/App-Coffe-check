@@ -21,7 +21,7 @@ import dagger.hilt.android.AndroidEntryPoint
  * Única actividad de la aplicación.
  *
  * ⚠️ **No la renombres ni la exportes.** El lanzador publicado es
- * `io.ionic.starter.MainActivity`, y esa continuidad la mantiene el
+ * `io.ionic.coffee.MainActivity`, y esa continuidad la mantiene el
  * `<activity-alias>` del manifiesto. Ver `PRESERVE.md` §8 y el comentario del
  * manifiesto.
  *
@@ -43,6 +43,7 @@ class MainActivity : ComponentActivity() {
         // en dispositivos lentos, que son la mayoría del parque objetivo.
         installSplashScreen()
         super.onCreate(savedInstanceState)
+        val actualizacion = ActualizacionApp(this)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
@@ -68,7 +69,15 @@ class MainActivity : ComponentActivity() {
             }
 
             AgroTheme(appearance = appearance) {
-                AgroVisionNavHost()
+                SplashIntro {
+                    AgroVisionNavHost(
+                        aviso = {
+                            if (actualizacion.lista) {
+                                BarraActualizacion(actualizacion::instalar, actualizacion::cerrar)
+                            }
+                        },
+                    )
+                }
             }
         }
     }

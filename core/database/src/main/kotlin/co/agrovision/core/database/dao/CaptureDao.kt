@@ -59,6 +59,13 @@ interface CaptureDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(capture: CaptureEntity)
 
+    /**
+     * Solo la sincronización escribe aquí, y cada escritura exige el estado del que parte:
+     * marcar UPLOADING solo desde PENDING, y conciliar el resultado solo si la fila sigue
+     * UPLOADING. Si el productor corrigió o confirmó mientras el lote viajaba, la fila ya
+     * volvió a PENDING con el dato nuevo y la respuesta del envío anterior —que no lo
+     * llevaba— no puede darla por subida. Tampoco resucita una fila que pasó a SKIPPED.
+     */
     @Query(
         """
         UPDATE captures
@@ -69,6 +76,7 @@ interface CaptureDao {
             sync_attempts = CASE WHEN :countsAsAttempt AND (:state = 'PENDING' OR :state = 'FAILED')
                                  THEN sync_attempts + 1 ELSE sync_attempts END
         WHERE id = :id
+          AND sync_state = CASE WHEN :state = 'UPLOADING' THEN 'PENDING' ELSE 'UPLOADING' END
         """
     )
     suspend fun updateSyncState(
@@ -80,8 +88,28 @@ interface CaptureDao {
         countsAsAttempt: Boolean = true,
     )
 
-    @Query("UPDATE captures SET user_confirmed = 1 WHERE id = :id")
+    /**
+     * Confirmar también reencola la fila si ya estaba subida —o subiendo, con un envío
+     * que no llevaba la confirmación—: el servidor tiene la captura pero no la
+     * confirmación. Al reenviarla llega como duplicada y el servidor actualiza la
+     * confirmación de la que ya guardó.
+     */
+    @Query(
+        """
+        UPDATE captures
+        SET user_confirmed = 1,
+            sync_state = CASE WHEN sync_state IN ('UPLOADED', 'UPLOADING') THEN 'PENDING' ELSE sync_state END,
+            next_attempt_at = CASE WHEN sync_state IN ('UPLOADED', 'UPLOADING') THEN NULL ELSE next_attempt_at END
+        WHERE id = :id
+        """
+    )
     suspend fun confirm(id: String): Int
+
+    @Query("UPDATE captures SET sync_state = 'PENDING' WHERE sync_state = 'UPLOADING'")
+    suspend fun requeueStuckUploads(): Int
+
+    @Query("UPDATE captures SET sync_state = 'SKIPPED' WHERE sync_state IN ('PENDING', 'UPLOADING', 'FAILED')")
+    suspend fun skipUnsent(): Int
 
     /**
      * Corregir reencola la fila aunque ya estuviera subida: el servidor tiene
@@ -112,6 +140,18 @@ interface CaptureDao {
 
     @Query("DELETE FROM captures WHERE id IN (:ids)")
     suspend fun deleteByIds(ids: List<String>): Int
+
+    /** Rutas de imagen que una solicitud de revisión sigue usando. La solicitud
+     *  nace de la foto del escaneo y comparte el archivo, así que borrarlo
+     *  rompería el envío. */
+    @Query(
+        """
+        SELECT image_path FROM review_request_images WHERE image_path IN (:paths)
+        UNION
+        SELECT thumbnail_path FROM review_request_images WHERE thumbnail_path IN (:paths)
+        """
+    )
+    suspend fun pathsUsedByReviews(paths: List<String>): List<String>
 
     /** Purga transaccional: se borran las filas y quien llama borra los archivos.
      *  Devolver las rutas antes de borrar evita quedarse con huérfanos en disco. */

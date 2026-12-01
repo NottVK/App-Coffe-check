@@ -59,7 +59,7 @@ fun CreateReviewRoute(
 }
 
 @Composable
-fun SignInRoute(onDone: () -> Unit, onClose: () -> Unit) {
+fun SignInRoute(onDone: () -> Unit, onClose: () -> Unit, onOpenPolicy: () -> Unit) {
     val viewModel: SignInViewModel = hiltViewModel()
     val state by viewModel.state.collectAsStateWithLifecycle()
 
@@ -72,7 +72,7 @@ fun SignInRoute(onDone: () -> Unit, onClose: () -> Unit) {
         }
     }
 
-    SignInScreen(state = state, onIntent = viewModel::onIntent)
+    SignInScreen(state = state, onIntent = viewModel::onIntent, onOpenPolicy = onOpenPolicy)
 }
 
 @Composable
@@ -93,7 +93,7 @@ fun ReviewSentRoute(
 }
 
 @Composable
-fun ReviewListRoute(onSignIn: () -> Unit, onAnalyze: () -> Unit) {
+fun ReviewListRoute(onSignIn: () -> Unit, onNewRequest: () -> Unit) {
     val viewModel: ReviewListViewModel = hiltViewModel()
     val state by viewModel.state.collectAsStateWithLifecycle()
 
@@ -101,7 +101,10 @@ fun ReviewListRoute(onSignIn: () -> Unit, onAnalyze: () -> Unit) {
         state = state,
         onToggle = viewModel::onToggle,
         onSendNow = viewModel::onSendNow,
+        onFeedbackShown = viewModel::onFeedbackShown,
         onSignIn = onSignIn,
-        onAnalyze = onAnalyze,
+        onNewRequest = onNewRequest,
+        onDelete = viewModel::delete,
+        onUndoDelete = viewModel::undoDelete,
     )
 }

@@ -1,15 +1,20 @@
 package co.agrovision.core.model.settings
 
-import co.agrovision.core.model.capture.LocationPrecision
-
 data class UserPreferences(
     val syncNetworkPolicy: SyncNetworkPolicy,
     val locationEnabled: Boolean,
-    val locationPrecision: LocationPrecision,
     val outdoorMode: OutdoorMode,
     val voiceReadout: Boolean,
     val trainingConsent: Boolean,
     val notificationsEnabled: Boolean,
+    /**
+     * Cuándo aceptó el productor compartir la ubicación EXACTA de su foto con el
+     * administrador y el agrónomo asignado al pedir una revisión. `null` = no lo
+     * ha aceptado (o lo retiró). Es un consentimiento distinto de
+     * [trainingConsent] (uso de imágenes para entrenar) y de [locationEnabled]
+     * (ubicación de las capturas): se pide en contexto, al enviar una solicitud.
+     */
+    val locationShareConsentAtEpochMillis: Long? = null,
 ) {
     companion object {
         /**
@@ -23,7 +28,6 @@ data class UserPreferences(
         val DEFAULT = UserPreferences(
             syncNetworkPolicy = SyncNetworkPolicy.WIFI_Y_DATOS,
             locationEnabled = false,
-            locationPrecision = LocationPrecision.VEREDA,
             outdoorMode = OutdoorMode.AUTO,
             voiceReadout = false,
             trainingConsent = false,

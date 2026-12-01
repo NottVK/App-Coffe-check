@@ -3,9 +3,11 @@ package co.agrovision.core.model.usecase
 import co.agrovision.core.common.AgroResult
 import co.agrovision.core.model.DomainError
 import co.agrovision.core.model.capture.Capture
+import co.agrovision.core.model.capture.GeoPoint
 import co.agrovision.core.model.capture.SyncState
 import co.agrovision.core.model.capture.SyncStatus
 import co.agrovision.core.model.identity.Account
+import co.agrovision.core.model.identity.DataPolicy
 import co.agrovision.core.model.identity.UserTier
 import co.agrovision.core.model.pest.CropType
 import co.agrovision.core.model.pest.PlantOrgan
@@ -14,6 +16,9 @@ import co.agrovision.core.model.port.CaptureRepository
 import co.agrovision.core.model.port.Clock
 import co.agrovision.core.model.port.ConnectivityMonitor
 import co.agrovision.core.model.port.ConnectivityStatus
+import co.agrovision.core.model.mlmodel.ModelRegistryState
+import co.agrovision.core.model.mlmodel.ModelSlot
+import co.agrovision.core.model.port.ModelRegistryRepository
 import co.agrovision.core.model.port.ReviewRequestRepository
 import co.agrovision.core.model.port.SettingsRepository
 import co.agrovision.core.model.port.SyncGateway
@@ -57,7 +62,8 @@ class SyncPendingUseCaseTest {
         plantOrgan = PlantOrgan.HOJA,
         noteText = null,
         noteAudioPath = null,
-        location = null,
+        // Una solicitud solo se envía con coordenada exacta.
+        location = GeoPoint(2.92734, -75.28197, 6f, altitudeMeters = 1_432.5, isMock = true),
         createdAtEpochMillis = 100L,
         status = ReviewStatus.PENDING_UPLOAD,
         resolution = null,
@@ -73,16 +79,29 @@ class SyncPendingUseCaseTest {
         coEvery { it.mergeRemoteStatuses(any()) } returns 0
     }
     private val gateway = FakeGateway()
-    private var currentAccount = Account.anonymous("device").copy(tier = UserTier.T2_VALIDADO)
+    private var currentAccount = Account.anonymous("device")
+        .copy(tier = UserTier.T2_VALIDADO, dataPolicyVersion = DataPolicy.CURRENT_VERSION)
     private val account = mockk<AccountRepository>().also {
         coEvery { it.current() } answers { currentAccount }
         coJustRun { it.markSessionExpired() }
+        coJustRun { it.retryPendingRevocations() }
     }
     private val settings = mockk<SettingsRepository>().also {
-        coEvery { it.current() } returns UserPreferences.DEFAULT
+        // Las solicitudes llevan coordenada exacta: solo salen con el consentimiento vigente.
+        coEvery { it.current() } returns UserPreferences.DEFAULT.copy(locationShareConsentAtEpochMillis = 1L)
     }
     private val connectivity = mockk<ConnectivityMonitor>().also {
         every { it.current() } returns ConnectivityStatus(isOnline = true, isMetered = false)
+    }
+
+    private val modelRegistry = mockk<ModelRegistryRepository>().also {
+        coEvery { it.currentState() } returns ModelRegistryState(
+            activeSlot = ModelSlot.entries.first(),
+            active = null,
+            standby = null,
+            lastCheckEpochMillis = 0L,
+            lastFailure = null,
+        )
     }
 
     private val sync = SyncPendingUseCase(
@@ -93,6 +112,7 @@ class SyncPendingUseCaseTest {
         settings = settings,
         connectivity = connectivity,
         clock = Clock { NOW },
+        modelRegistry = modelRegistry,
     )
 
     // ── Una URL por foto ─────────────────────────────────────────────────────
@@ -192,8 +212,8 @@ class SyncPendingUseCaseTest {
         coVerify(exactly = 1) { account.markSessionExpired() }
         // Ni reintento gastado ni FAILED: la fila no se toca.
         coVerify(exactly = 0) { reviews.updateSyncState(any(), any(), any(), any(), any(), any()) }
-        // Y no se sigue con capturas ni estados con un token que ya no sirve.
-        coVerify(exactly = 0) { captures.nextBatchToUpload(any(), any()) }
+        // Las capturas van primero y aquí no había ninguna; con el token vencido no se
+        // sigue pidiendo el estado de las solicitudes.
         assertTrue(gateway.requestedCursors.isEmpty())
     }
 
@@ -216,6 +236,7 @@ class SyncPendingUseCaseTest {
             every { id } returns "cap-1"
             every { sync } returns SyncStatus(SyncState.PENDING, attempts = 3, lastError = "antes")
         })
+        coEvery { settings.current() } returns UserPreferences.DEFAULT.copy(trainingConsent = true)
         gateway.captureUploadError = DomainError.NotSignedIn
 
         val summary = runSync()
@@ -288,6 +309,229 @@ class SyncPendingUseCaseTest {
 
     // ── Utilidades ───────────────────────────────────────────────────────────
 
+    // ── Ubicación ────────────────────────────────────────────────────────────
+
+    @Test
+    fun `las capturas con EXACTA salen exactas con altitud y fix simulado`() = runTest {
+        val exact = GeoPoint(2.92734, -75.28197, 6f, altitudeMeters = 1_432.5, isMock = true)
+        coEvery { captures.nextBatchToUpload(any(), any()) } returns listOf(capture(exact))
+        coEvery { reviews.nextBatchToUpload(any(), any()) } returns emptyList()
+        coEvery { settings.current() } returns
+            UserPreferences.DEFAULT.copy(trainingConsent = true, locationShareConsentAtEpochMillis = 1L)
+
+        runSync()
+
+        assertEquals(exact, gateway.sentCaptures.single().location)
+    }
+
+    @Test
+    fun `sin consentimiento de ubicacion la captura sale con coordenada aproximada`() = runTest {
+        val exact = GeoPoint(2.92734, -75.28197, 6f, altitudeMeters = 1_432.5, isMock = true)
+        coEvery { captures.nextBatchToUpload(any(), any()) } returns listOf(capture(exact))
+        coEvery { reviews.nextBatchToUpload(any(), any()) } returns emptyList()
+        coEvery { settings.current() } returns UserPreferences.DEFAULT.copy(trainingConsent = true)
+
+        runSync()
+
+        val sent = gateway.sentCaptures.single().location!!
+        assertEquals(false, sent.isExact)
+        assertEquals(2.93, sent.latitude, 1e-9)
+        assertEquals(-75.28, sent.longitude, 1e-9)
+        assertEquals(null, sent.altitudeMeters)
+        assertEquals(null, sent.accuracyMeters)
+    }
+
+    @Test
+    fun `un 429 devuelve las capturas a la cola sin gastar reintentos y corta la sincronizacion`() = runTest {
+        coEvery { captures.nextBatchToUpload(any(), any()) } returns listOf(capture(null))
+        coEvery { reviews.nextBatchToUpload(any(), any()) } returns listOf(review)
+        coEvery { settings.current() } returns UserPreferences.DEFAULT.copy(trainingConsent = true)
+        gateway.captureUploadError = DomainError.RateLimited(retryAfterMillis = 30_000L)
+
+        val summary = runSync()
+
+        assertEquals(SkipReason.RATE_LIMITED, summary.skipReason)
+        coVerify {
+            captures.updateSyncState(
+                id = "cap-1",
+                state = SyncState.PENDING,
+                error = any(),
+                nextAttemptAtEpochMillis = NOW + 30_000L,
+                countsAsAttempt = false,
+            )
+        }
+        assertEquals(0, gateway.reviewUploadCalls)
+    }
+
+    @Test
+    fun `una captura antigua de origen incierto nunca sale como exacta`() =
+        runTest {
+            val legacy = GeoPoint(2.93, -75.28, null, isExact = false)
+            coEvery { captures.nextBatchToUpload(any(), any()) } returns listOf(capture(legacy))
+            coEvery { reviews.nextBatchToUpload(any(), any()) } returns emptyList()
+            coEvery { settings.current() } returns
+                UserPreferences.DEFAULT.copy(trainingConsent = true)
+
+            runSync()
+
+            assertEquals(false, gateway.sentCaptures.single().location?.isExact)
+        }
+
+    @Test
+    fun `una solicitud sin coordenada exacta no se envia y queda en cola`() = runTest {
+        val approximate = review.copy(location = GeoPoint(2.93, -75.28, null, isExact = false))
+        coEvery { reviews.nextBatchToUpload(any(), any()) } returns listOf(approximate)
+
+        runSync()
+
+        assertEquals(0, gateway.reviewUploadCalls)
+        coVerify { reviews.updateSyncState("req-1", SyncState.PENDING, null, any(), any(), null) }
+        verifyNeverSubmitted()
+    }
+
+    @Test
+    fun `un 422 ubicacion_exacta_requerida deja la solicitud en cola sin darla por fallida`() = runTest {
+        gateway.reviewUploadError = DomainError.ExactLocationRequired
+
+        runSync()
+
+        coVerify { reviews.updateSyncState("req-1", SyncState.PENDING, null, any(), any(), null) }
+        coVerify(exactly = 0) { reviews.updateSyncState(any(), SyncState.FAILED, any(), any(), any(), any()) }
+        verifyNeverSubmitted()
+    }
+
+    @Test
+    fun `el rechazo por item ubicacion_exacta_requerida tambien la deja en cola`() = runTest {
+        respondWith(
+            outcome(UploadStatus.REJECTED).copy(rejectionReason = "ubicacion_exacta_requerida")
+        )
+
+        runSync()
+
+        coVerify { reviews.updateSyncState("req-1", SyncState.PENDING, null, any(), any(), null) }
+        coVerify(exactly = 0) { reviews.updateSyncState(any(), SyncState.FAILED, any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `revocado el consentimiento de ubicacion la solicitud en cola no se envia`() = runTest {
+        coEvery { settings.current() } returns UserPreferences.DEFAULT
+
+        val summary = runSync()
+
+        assertEquals(0, gateway.reviewUploadCalls)
+        assertEquals(0, summary.failed)
+        coVerify { reviews.updateSyncState("req-1", SyncState.PENDING, null, any(), any(), null, false) }
+        verifyNeverSubmitted()
+    }
+
+    // ── Autorización vigente al enviar ───────────────────────────────────────
+
+    @Test
+    fun `sin la politica de datos vigente no sale nada`() = runTest {
+        coEvery { captures.nextBatchToUpload(any(), any()) } returns listOf(capture(null))
+        coEvery { settings.current() } returns
+            UserPreferences.DEFAULT.copy(trainingConsent = true, locationShareConsentAtEpochMillis = 1L)
+        currentAccount = currentAccount.copy(dataPolicyVersion = null, policyRevocationPending = true)
+
+        val summary = runSync()
+
+        assertEquals(SkipReason.UPLOAD_GATE, summary.skipReason)
+        assertTrue(gateway.sentCaptures.isEmpty())
+        assertEquals(0, gateway.reviewUploadCalls)
+    }
+
+    @Test
+    fun `revocar la ubicacion a mitad del envio detiene las fotos que faltan`() = runTest {
+        var preferences = UserPreferences.DEFAULT.copy(locationShareConsentAtEpochMillis = 1L)
+        coEvery { settings.current() } answers { preferences }
+        respondWith(outcome(UploadStatus.ACCEPTED, "img-1" to "https://s3/1", "img-2" to "https://s3/2"))
+        gateway.onImageUploaded = { preferences = preferences.copy(locationShareConsentAtEpochMillis = null) }
+
+        runSync()
+
+        assertEquals(listOf("https://s3/1" to "/fotos/1.jpg"), gateway.uploadedImages)
+        verifyNeverSubmitted()
+        coVerify { reviews.updateSyncState("req-1", SyncState.PENDING, "srv-1", any(), any(), null, false) }
+    }
+
+    @Test
+    fun `revocar el entrenamiento tras subir los metadatos no sube la foto`() = runTest {
+        var preferences = UserPreferences.DEFAULT.copy(trainingConsent = true)
+        coEvery { settings.current() } answers { preferences }
+        coEvery { captures.nextBatchToUpload(any(), any()) } returns listOf(capture(null))
+        coEvery { reviews.nextBatchToUpload(any(), any()) } returns emptyList()
+        gateway.captureOutcomes = listOf(captureOutcome(UploadStatus.ACCEPTED, "https://s3/c"))
+        gateway.onCapturesSent = { preferences = preferences.copy(trainingConsent = false) }
+
+        runSync()
+
+        assertTrue(gateway.uploadedImages.isEmpty())
+        coVerify(exactly = 0) { captures.updateSyncState("cap-1", SyncState.UPLOADED, any(), any(), any(), any()) }
+        coVerify { captures.skipUnsent() }
+    }
+
+    // ── Foto de las capturas ─────────────────────────────────────────────────
+
+    @Test
+    fun `una captura aceptada cuya foto falla no se marca subida y conserva el serverId`() = runTest {
+        coEvery { captures.nextBatchToUpload(any(), any()) } returns listOf(capture(null))
+        coEvery { reviews.nextBatchToUpload(any(), any()) } returns emptyList()
+        coEvery { settings.current() } returns UserPreferences.DEFAULT.copy(trainingConsent = true)
+        gateway.captureOutcomes = listOf(captureOutcome(UploadStatus.ACCEPTED, "https://s3/c"))
+        gateway.failingUrls += "https://s3/c"
+
+        val summary = runSync()
+
+        assertEquals(0, summary.uploaded)
+        assertEquals(1, summary.failed)
+        coVerify(exactly = 0) { captures.updateSyncState("cap-1", SyncState.UPLOADED, any(), any(), any(), any()) }
+        coVerify {
+            captures.updateSyncState("cap-1", SyncState.PENDING, "srv-c", any(), any(), true)
+        }
+    }
+
+    @Test
+    fun `una captura duplicada con URL sube la foto que falta y queda subida`() = runTest {
+        coEvery { captures.nextBatchToUpload(any(), any()) } returns listOf(capture(null))
+        coEvery { reviews.nextBatchToUpload(any(), any()) } returns emptyList()
+        coEvery { settings.current() } returns UserPreferences.DEFAULT.copy(trainingConsent = true)
+        gateway.captureOutcomes = listOf(captureOutcome(UploadStatus.DUPLICATE, "https://s3/c"))
+
+        val summary = runSync()
+
+        assertEquals(listOf("https://s3/c" to "/fotos/c.jpg"), gateway.uploadedImages)
+        assertEquals(1, summary.uploaded)
+        coVerify { captures.updateSyncState("cap-1", SyncState.UPLOADED, "srv-c", any(), any(), any()) }
+    }
+
+    private fun captureOutcome(status: UploadStatus, url: String?) = UploadOutcome(
+        localId = "cap-1",
+        serverId = "srv-c",
+        status = status,
+        presignedImageUrl = url,
+        rejectionReason = null,
+    )
+
+    private fun capture(location: GeoPoint?) = Capture(
+        id = "cap-1",
+        imagePath = "/fotos/c.jpg",
+        thumbnailPath = "/fotos/c.thumb.jpg",
+        capturedAtEpochMillis = 50L,
+        location = location,
+        cropType = CropType.CAFE,
+        plantOrgan = PlantOrgan.HOJA,
+        modelVersion = "2.0.0",
+        predictedClassId = null,
+        calibratedConfidence = null,
+        top = emptyList(),
+        embedding = null,
+        oodScore = 0f,
+        gateOutcome = co.agrovision.core.model.scan.GateOutcome.UNCERTAIN,
+        userCorrectionClassId = null,
+        userConfirmed = false,
+        sync = SyncStatus.PENDING,
+    )
+
     private suspend fun runSync(): SyncSummary =
         (sync(SyncTrigger.MANUAL) as AgroResult.Success).value
 
@@ -322,12 +566,16 @@ class SyncPendingUseCaseTest {
         var reviewUploadError: DomainError? = null
         var reviewUploadCalls = 0
         var captureUploadError: DomainError? = null
+        var captureOutcomes: List<UploadOutcome> = emptyList()
+        val sentCaptures = mutableListOf<Capture>()
         var statuses: List<RemoteReviewStatus> = emptyList()
         var statusesError: DomainError? = null
         val failingUrls = mutableSetOf<String>()
         val unauthorizedUrls = mutableSetOf<String>()
         val uploadedImages = mutableListOf<Pair<String, String>>()
         val requestedCursors = mutableListOf<Long?>()
+        var onImageUploaded: () -> Unit = {}
+        var onCapturesSent: () -> Unit = {}
 
         override suspend fun uploadReviewRequests(
             batch: List<ReviewRequest>,
@@ -338,8 +586,11 @@ class SyncPendingUseCaseTest {
 
         override suspend fun uploadCaptures(
             batch: List<Capture>,
-        ): AgroResult<List<UploadOutcome>, DomainError> =
-            captureUploadError?.let { AgroResult.failure(it) } ?: AgroResult.success(emptyList())
+        ): AgroResult<List<UploadOutcome>, DomainError> {
+            sentCaptures += batch
+            onCapturesSent()
+            return captureUploadError?.let { AgroResult.failure(it) } ?: AgroResult.success(captureOutcomes)
+        }
 
         override suspend fun uploadImage(
             presignedUrl: String,
@@ -349,6 +600,7 @@ class SyncPendingUseCaseTest {
             in failingUrls -> AgroResult.failure(DomainError.NoConnection)
             else -> {
                 uploadedImages += presignedUrl to localPath
+                onImageUploaded()
                 AgroResult.unit
             }
         }
@@ -360,8 +612,7 @@ class SyncPendingUseCaseTest {
             return statusesError?.let { AgroResult.failure(it) } ?: AgroResult.success(statuses)
         }
 
-        override suspend fun fetchCatalogDelta(sinceEpochMillis: Long?, etag: String?) = unused()
-        override suspend fun registerPushToken(token: String) = unused()
+        override suspend fun postFieldMetrics(metrics: Map<String, String>) = unused()
         override suspend fun fetchModelManifest(appVersion: String, deviceId: String) = unused()
 
         private fun unused(): Nothing = error("No lo usa esta prueba")

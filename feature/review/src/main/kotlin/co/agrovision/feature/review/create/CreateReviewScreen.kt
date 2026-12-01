@@ -26,7 +26,6 @@ import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Eco
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -47,6 +46,8 @@ import co.agrovision.core.designsystem.component.PrimaryFieldButton
 import co.agrovision.core.designsystem.component.SecondaryFieldButton
 import co.agrovision.core.designsystem.text.resolve
 import co.agrovision.core.designsystem.theme.AgroTheme
+import co.agrovision.core.model.identity.CoffeeVariety
+import co.agrovision.core.model.identity.PlantingAge
 import co.agrovision.core.model.pest.CropType
 import co.agrovision.core.model.pest.PlantOrgan
 import co.agrovision.core.model.review.CaptureAngle
@@ -55,7 +56,6 @@ import co.agrovision.feature.review.R
 import co.agrovision.feature.review.components.ChoiceGroup
 import co.agrovision.feature.review.components.FieldInput
 import co.agrovision.feature.review.components.GUIDED_ANGLES
-import co.agrovision.feature.review.components.InfoCard
 import co.agrovision.feature.review.components.ReviewHero
 import co.agrovision.feature.review.components.ReviewTopBar
 import co.agrovision.feature.review.components.SectionTitle
@@ -84,6 +84,8 @@ fun CreateReviewScreen(
         is CreateStage.Confirming -> ConfirmShot(stage, state, onIntent, modifier)
         CreateStage.Form -> ReviewForm(state, onIntent, modifier)
     }
+
+    LocationPromptDialog(state.locationPrompt, onIntent)
 }
 
 // ── Toma guiada ─────────────────────────────────────────────────────────────
@@ -339,12 +341,12 @@ private fun ReviewForm(
                 modifier = Modifier.padding(horizontal = gutter),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                SectionTitle(stringResource(R.string.solicitud_cultivo))
+                SectionTitle(stringResource(R.string.solicitud_parte))
                 ChoiceGroup(
-                    options = CropType.entries,
-                    selected = state.cropType,
+                    options = PlantOrgan.entries,
+                    selected = state.plantOrgan,
                     label = { it.label() },
-                    onSelect = { onIntent(CreateReviewIntent.SetCrop(it)) },
+                    onSelect = { onIntent(CreateReviewIntent.SetOrgan(it)) },
                 )
             }
 
@@ -352,12 +354,25 @@ private fun ReviewForm(
                 modifier = Modifier.padding(horizontal = gutter),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                SectionTitle(stringResource(R.string.solicitud_parte))
+                SectionTitle(stringResource(R.string.solicitud_variedad))
                 ChoiceGroup(
-                    options = PlantOrgan.entries,
-                    selected = state.plantOrgan,
-                    label = { it.label() },
-                    onSelect = { onIntent(CreateReviewIntent.SetOrgan(it)) },
+                    options = CoffeeVariety.entries,
+                    selected = state.variety,
+                    label = { it.label },
+                    onSelect = { onIntent(CreateReviewIntent.SetVariety(it)) },
+                )
+            }
+
+            Column(
+                modifier = Modifier.padding(horizontal = gutter),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                SectionTitle(stringResource(R.string.solicitud_edad))
+                ChoiceGroup(
+                    options = PlantingAge.entries,
+                    selected = state.plantingAge,
+                    label = { it.label },
+                    onSelect = { onIntent(CreateReviewIntent.SetPlantingAge(it)) },
                 )
             }
 
@@ -377,19 +392,6 @@ private fun ReviewForm(
                 )
             }
 
-            if (state.variety != null && state.plantingAge != null) {
-                InfoCard(
-                    icon = Icons.Filled.Eco,
-                    title = stringResource(R.string.solicitud_cafetal),
-                    body = stringResource(
-                        R.string.solicitud_cafetal_valor,
-                        state.variety.label,
-                        state.plantingAge.label.lowercase(),
-                    ),
-                    modifier = Modifier.padding(horizontal = gutter),
-                )
-            }
-
             Column(
                 modifier = Modifier.padding(horizontal = gutter),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -401,6 +403,18 @@ private fun ReviewForm(
                         color = MaterialTheme.colorScheme.error,
                     )
                 }
+                if (state.submitting && state.locationPrompt == null) {
+                    Text(
+                        text = stringResource(R.string.ubic_buscando),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+                // Transparencia, no un segundo consentimiento: la autorización ya se dio.
+                Text(
+                    text = stringResource(R.string.solicitud_aviso_datos),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = AgroTheme.semantic.mutedText,
+                )
                 PrimaryFieldButton(
                     text = stringResource(
                         if (state.submitting) R.string.solicitud_guardando else R.string.solicitud_enviar

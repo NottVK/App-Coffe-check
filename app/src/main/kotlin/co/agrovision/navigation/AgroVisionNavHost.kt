@@ -1,5 +1,6 @@
 package co.agrovision.navigation
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
@@ -34,11 +35,16 @@ import androidx.navigation.navArgument
 import androidx.navigation.NavType
 import co.agrovision.R
 import co.agrovision.core.designsystem.theme.AgroTheme
+import co.agrovision.feature.review.policy.DataPolicyScreen
 import co.agrovision.feature.catalog.CatalogScreen
 import co.agrovision.feature.catalog.CatalogViewModel
 import co.agrovision.feature.catalog.PestDetailScreen
 import co.agrovision.feature.catalog.PestDetailViewModel
 import co.agrovision.feature.review.list.ReviewBadgeViewModel
+import co.agrovision.settings.SettingsScreen
+import co.agrovision.settings.SettingsViewModel
+import co.agrovision.history.HistoryScreen
+import co.agrovision.history.HistoryViewModel
 import co.agrovision.home.HomeScreen
 import co.agrovision.home.HomeViewModel
 
@@ -69,9 +75,12 @@ object AgroVisionDestinations {
     const val REVIEW_SENT = "solicitudes/enviada/{reviewId}"
     const val SIGN_IN = "cuenta/ingresar?reviewId={reviewId}"
     const val SETTINGS = "ajustes"
+    const val DATA_POLICY = "cuenta/politica-datos"
 
     fun pestDetail(pestId: String) = "catalogo/$pestId"
-    fun createReview(captureId: String) = "solicitudes/nueva/$captureId"
+    /** Sin `captureId`, la solicitud arranca directo en la toma guiada, sin pasar
+     *  por la cámara de «Analizar». */
+    fun createReview(captureId: String? = null) = "solicitudes/nueva/${captureId ?: "ninguna"}"
     fun reviewSent(reviewId: String) = "solicitudes/enviada/$reviewId"
 
     /** Con `reviewId`, al terminar sigue a «enviada». Sin él, vuelve atrás. */
@@ -100,9 +109,35 @@ private val BOTTOM_DESTINATIONS = listOf(
     BottomDestination(AgroVisionDestinations.HISTORY, Icons.Filled.History, R.string.nav_historial),
 )
 
+/**
+ * Cambio de pestaña de la barra inferior.
+ *
+ * Inicio es la raíz del grafo: navegar «hacia» ella con `restoreState` falla en silencio cuando
+ * ya está en la pila (por ejemplo tras entrar a Plagas desde un botón de Inicio), y el botón
+ * deja de responder. A la raíz se vuelve desapilando, no navegando.
+ */
+private fun NavHostController.navigateToTab(route: String) {
+    if (route == AgroVisionDestinations.HOME) {
+        if (!popBackStack(AgroVisionDestinations.HOME, inclusive = false)) {
+            navigate(AgroVisionDestinations.HOME) { launchSingleTop = true }
+        }
+        return
+    }
+
+    navigate(route) {
+        // Sin esto, alternar entre pestañas apila destinos indefinidamente y el botón
+        // atrás recorre todo el historial de pestañeo.
+        popUpTo(graph.findStartDestination().id) { saveState = true }
+        launchSingleTop = true
+        restoreState = true
+    }
+}
+
 @Composable
 fun AgroVisionNavHost(
     navController: NavHostController = rememberNavController(),
+    // Se dibuja sobre la barra inferior: empuja el contenido en vez de taparlo
+    aviso: @Composable () -> Unit = {},
 ) {
     val backStack by navController.currentBackStackEntryAsState()
     val currentRoute = backStack?.destination
@@ -124,51 +159,43 @@ fun AgroVisionNavHost(
                 // Barra un escalón más clara que el fondo, con el indicador en
                 // el tono tenue de marca: la navegación es territorio de marca
                 // (§11.1), pero en voz baja.
-                NavigationBar(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                    tonalElevation = 0.dp,
-                ) {
-                    BOTTOM_DESTINATIONS.forEach { destination ->
-                        val selected = currentRoute?.hierarchy
-                            ?.any { it.route == destination.route } == true
-                        NavigationBarItem(
-                            selected = selected,
-                            onClick = {
-                                navController.navigate(destination.route) {
-                                    // Sin esto, alternar entre pestañas apila
-                                    // destinos indefinidamente y el botón atrás
-                                    // recorre todo el historial de pestañeo.
-                                    popUpTo(navController.graph.findStartDestination().id) {
-                                        saveState = true
+                Column {
+                    aviso()
+                    NavigationBar(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                        tonalElevation = 0.dp,
+                    ) {
+                        BOTTOM_DESTINATIONS.forEach { destination ->
+                            val selected = currentRoute?.hierarchy
+                                ?.any { it.route == destination.route } == true
+                            NavigationBarItem(
+                                selected = selected,
+                                onClick = { navController.navigateToTab(destination.route) },
+                                icon = {
+                                    val count = if (destination.route == AgroVisionDestinations.REVIEW_LIST) unread else 0
+                                    BadgedBox(
+                                        badge = {
+                                            if (count > 0) {
+                                                Badge(
+                                                    containerColor = AgroTheme.semantic.accent,
+                                                    contentColor = AgroTheme.semantic.onAccent,
+                                                ) { Text(count.toString()) }
+                                            }
+                                        },
+                                    ) {
+                                        Icon(destination.icon, contentDescription = null)
                                     }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
-                            },
-                            icon = {
-                                val count = if (destination.route == AgroVisionDestinations.REVIEW_LIST) unread else 0
-                                BadgedBox(
-                                    badge = {
-                                        if (count > 0) {
-                                            Badge(
-                                                containerColor = AgroTheme.semantic.accent,
-                                                contentColor = AgroTheme.semantic.onAccent,
-                                            ) { Text(count.toString()) }
-                                        }
-                                    },
-                                ) {
-                                    Icon(destination.icon, contentDescription = null)
-                                }
-                            },
-                            label = { Text(stringResource(destination.labelRes)) },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                selectedTextColor = MaterialTheme.colorScheme.onSurface,
-                                indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                                unselectedIconColor = AgroTheme.semantic.mutedText,
-                                unselectedTextColor = AgroTheme.semantic.mutedText,
-                            ),
-                        )
+                                },
+                                label = { Text(stringResource(destination.labelRes)) },
+                                colors = NavigationBarItemDefaults.colors(
+                                    selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    selectedTextColor = MaterialTheme.colorScheme.onSurface,
+                                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                                    unselectedIconColor = AgroTheme.semantic.mutedText,
+                                    unselectedTextColor = AgroTheme.semantic.mutedText,
+                                ),
+                            )
+                        }
                     }
                 }
             }
@@ -187,11 +214,28 @@ fun AgroVisionNavHost(
                     catalogCount = state.catalogCount,
                     featured = state.featured,
                     onAnalyze = { navController.navigate(AgroVisionDestinations.SCAN) },
-                    onCatalog = { navController.navigate(AgroVisionDestinations.CATALOG) },
+                    onSettings = { navController.navigate(AgroVisionDestinations.SETTINGS) },
+                    onCatalog ={ navController.navigateToTab(AgroVisionDestinations.CATALOG) },
                     onPestClick = {
                         navController.navigate(AgroVisionDestinations.pestDetail(it))
                     },
                 )
+            }
+
+            composable(AgroVisionDestinations.SETTINGS) {
+                val viewModel: SettingsViewModel = hiltViewModel()
+                val state by viewModel.state.collectAsStateWithLifecycle()
+
+                SettingsScreen(
+                    state = state,
+                    viewModel = viewModel,
+                    onBack = { navController.popBackStack() },
+                    onOpenPolicy = { navController.navigate(AgroVisionDestinations.DATA_POLICY) },
+                )
+            }
+
+            composable(AgroVisionDestinations.DATA_POLICY) {
+                DataPolicyScreen(onBack = { navController.popBackStack() })
             }
 
             composable(AgroVisionDestinations.SCAN) {
@@ -245,6 +289,7 @@ fun AgroVisionNavHost(
                         }
                     },
                     onClose = { navController.popBackStack() },
+                    onOpenPolicy = { navController.navigate(AgroVisionDestinations.DATA_POLICY) },
                 )
             }
 
@@ -268,7 +313,7 @@ fun AgroVisionNavHost(
             composable(AgroVisionDestinations.REVIEW_LIST) {
                 ReviewListRoute(
                     onSignIn = { navController.navigate(AgroVisionDestinations.signIn()) },
-                    onAnalyze = { navController.navigate(AgroVisionDestinations.SCAN) },
+                    onNewRequest = { navController.navigate(AgroVisionDestinations.createReview()) },
                 )
             }
 
@@ -297,9 +342,17 @@ fun AgroVisionNavHost(
             }
 
             composable(AgroVisionDestinations.HISTORY) {
-                // ⚠️ Pendiente. Se declara la ruta para que la barra inferior
-                // tenga tres destinos reales desde ya; la pantalla llega después.
-                HistoryPlaceholder()
+                val viewModel: HistoryViewModel = hiltViewModel()
+                val state by viewModel.state.collectAsStateWithLifecycle()
+
+                HistoryScreen(
+                    state = state,
+                    onItemClick = { item ->
+                        item.pestId?.let { navController.navigate(AgroVisionDestinations.pestDetail(it)) }
+                    },
+                    onDelete = { viewModel.delete(it.id) },
+                    onUndo = { viewModel.undo(it.id) },
+                )
             }
         }
     }

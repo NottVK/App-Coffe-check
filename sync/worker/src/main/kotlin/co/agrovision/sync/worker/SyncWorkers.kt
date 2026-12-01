@@ -14,6 +14,9 @@ import co.agrovision.core.model.usecase.PurgeExpiredCapturesUseCase
 import co.agrovision.core.model.usecase.RollBackModelUseCase
 import co.agrovision.core.model.usecase.SyncPendingUseCase
 import co.agrovision.core.model.usecase.SyncTrigger
+import co.agrovision.network.api.CatalogSync
+import co.agrovision.network.api.ZoneRuleSync
+import co.agrovision.core.data.catalog.CatalogSeeder
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 
@@ -32,10 +35,20 @@ class SyncWorker @AssistedInject constructor(
     @Assisted params: WorkerParameters,
     private val syncPending: SyncPendingUseCase,
     private val purgeExpired: PurgeExpiredCapturesUseCase,
+    private val catalogSync: CatalogSync,
+    private val catalogSeeder: CatalogSeeder,
 ) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
+        catalogSeeder.seedIfEmpty()
+        // La cola del productor va primero: un catálogo lento o enorme no puede
+        // retrasar las solicitudes de revisión que alguien está esperando.
         val outcome = syncPending(SyncTrigger.WORKER)
+        val catalogOk = catalogSync.sync()
+        // Las reglas de zona NO van aquí: tienen su propio trabajo
+        // ([ZoneRuleWorker]). Seis consultas más antes de devolver `retry()`
+        // retrasaban el reintento de la cola y, con `KEEP`, descartaban las
+        // solicitudes que llegaran mientras tanto.
 
         // La purga corre tras una sincronización con éxito, no antes: borrar
         // capturas cuya subida todavía no se ha confirmado sería perder trabajo
@@ -47,7 +60,7 @@ class SyncWorker @AssistedInject constructor(
 
         return when (outcome) {
             is AgroResult.Success -> {
-                if (outcome.value.failed > 0 && runAttemptCount < AgroConstants.Sync.MAX_ATTEMPTS) {
+                if ((!catalogOk || outcome.value.failed > 0) && runAttemptCount < AgroConstants.Sync.MAX_ATTEMPTS) {
                     Result.retry()
                 } else {
                     Result.success()
@@ -65,6 +78,38 @@ class SyncWorker @AssistedInject constructor(
 
     private companion object {
         const val TAG = "AgroVision.SyncWorker"
+    }
+}
+
+/**
+ * Reglas de «zona a vigilar», en un trabajo **propio**.
+ *
+ * Separado de [SyncWorker] para que la cola del productor resuelva (y reintente)
+ * sin esperar a las reglas, y para que estas tengan su backoff y su restricción
+ * de red. [ZoneRuleSync.syncAll] ya lleva un presupuesto total corto y cancela
+ * la llamada HTTP en vuelo al agotarlo o si WorkManager detiene el trabajo.
+ *
+ * Un fallo conserva la última regla en caché. Los reintentos tienen tope: un
+ * tipo que el servidor rechaza siempre (400) no debe consultarse sin fin; la
+ * próxima apertura de la app encola el trabajo de nuevo.
+ */
+@HiltWorker
+class ZoneRuleWorker @AssistedInject constructor(
+    @Assisted context: Context,
+    @Assisted params: WorkerParameters,
+    private val zoneRuleSync: ZoneRuleSync,
+) : CoroutineWorker(context, params) {
+
+    override suspend fun doWork(): Result {
+        if (zoneRuleSync.syncAll()) return Result.success()
+        Log.i(TAG, "Reglas de zona sin actualizar; se usa la caché")
+        // `runAttemptCount` empieza en 0: se ejecuta como mucho MAX_ATTEMPTS veces.
+        return if (runAttemptCount + 1 < MAX_ATTEMPTS) Result.retry() else Result.failure()
+    }
+
+    internal companion object {
+        const val MAX_ATTEMPTS = 3
+        private const val TAG = "AgroVision.ZoneRules"
     }
 }
 
@@ -112,13 +157,16 @@ class ModelUpdateWorker @AssistedInject constructor(
                     is AgroResult.Success -> Result.success()
                     // La ranura activa quedó intacta: el productor sigue pudiendo
                     // escanear con el modelo anterior mientras esto se reintenta.
-                    is AgroResult.Failure -> Result.retry()
+                    // Con tope: un modelo que falla siempre no debe redescargarse sin fin
+                    is AgroResult.Failure ->
+                        if (runAttemptCount >= MAX_ACTIVATION_ATTEMPTS) Result.failure() else Result.retry()
                 }
             }
         }
     }
 
     private companion object {
+        const val MAX_ACTIVATION_ATTEMPTS = 3
         const val TAG = "AgroVision.ModelWorker"
     }
 }

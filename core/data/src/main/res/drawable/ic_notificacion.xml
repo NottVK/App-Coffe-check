@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Hoja de café. Android usa solo la silueta: debe ser blanca sobre transparente. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M20,3C11,3 4,8 4,15c0,1.5 0.3,2.8 0.9,3.9L3,21l1.4,1.4 2,-2C7.5,21.100 8.8,21.5 10.3,21.5C17.5,21.500 21,13 20,3zM16.5,7.2c-1.4,4.3 -4.6,7.8 -9.2,10.5c2.6,-4.300 5.4,-8 9.2,-10.500z" />
+</vector>

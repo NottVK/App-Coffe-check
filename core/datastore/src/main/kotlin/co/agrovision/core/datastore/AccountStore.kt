@@ -1,6 +1,7 @@
 package co.agrovision.core.datastore
 
 import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
@@ -48,18 +49,34 @@ class AccountStore @Inject constructor(
         store.edit { preferences ->
             val updated = transform(toAccount(preferences, deviceId))
             preferences[Keys.TIER] = updated.tier.name
-            updated.phone?.let { preferences[Keys.PHONE] = it }
-            updated.displayName?.let { preferences[Keys.DISPLAY_NAME] = it }
-            updated.farmName?.let { preferences[Keys.FARM_NAME] = it }
-            updated.vereda?.let { preferences[Keys.VEREDA] = it }
-            updated.municipality?.let { preferences[Keys.MUNICIPALITY] = it }
-            updated.registeredAtEpochMillis?.let { preferences[Keys.REGISTERED_AT] = it }
-            updated.validatedAtEpochMillis?.let { preferences[Keys.VALIDATED_AT] = it }
+            // Un valor nulo borra la clave: al cambiar de cuenta no puede quedar el perfil
+            // de la anterior. Quien no quiere tocar un campo lo copia tal cual.
+            preferences.put(Keys.PHONE, updated.phone)
+            preferences.put(Keys.DISPLAY_NAME, updated.displayName)
+            preferences.put(Keys.FARM_NAME, updated.farmName)
+            preferences.put(Keys.VEREDA, updated.vereda)
+            preferences.put(Keys.MUNICIPALITY, updated.municipality)
+            preferences.put(Keys.REGISTERED_AT, updated.registeredAtEpochMillis)
+            preferences.put(Keys.VALIDATED_AT, updated.validatedAtEpochMillis)
             preferences[Keys.TRAINING_CONSENT] = updated.trainingConsent
             preferences[Keys.SESSION_EXPIRED] = updated.sessionExpired
-            updated.coffeeVariety?.let { preferences[Keys.COFFEE_VARIETY] = it.name }
-            updated.plantingAge?.let { preferences[Keys.PLANTING_AGE] = it.name }
+            preferences[Keys.TRAINING_REVOCATION_PENDING] = updated.trainingRevocationPending
+            preferences[Keys.POLICY_REVOCATION_PENDING] = updated.policyRevocationPending
+            preferences.put(Keys.COFFEE_VARIETY, updated.coffeeVariety?.name)
+            preferences.put(Keys.PLANTING_AGE, updated.plantingAge?.name)
+            // A diferencia del resto, estos dos se pueden borrar: revocar la política
+            // tiene que dejarlos vacíos, no conservar el valor anterior.
+            val policyVersion = updated.dataPolicyVersion
+            if (policyVersion != null) preferences[Keys.DATA_POLICY_VERSION] = policyVersion
+            else preferences.remove(Keys.DATA_POLICY_VERSION)
+            val policyAt = updated.dataPolicyAcceptedAtEpochMillis
+            if (policyAt != null) preferences[Keys.DATA_POLICY_AT] = policyAt
+            else preferences.remove(Keys.DATA_POLICY_AT)
         }
+    }
+
+    private fun <T> MutablePreferences.put(key: Preferences.Key<T>, value: T?) {
+        if (value != null) this[key] = value else remove(key)
     }
 
     private fun toAccount(preferences: Preferences, deviceId: String) = Account(
@@ -82,6 +99,10 @@ class AccountStore @Inject constructor(
             ?.let { name -> CoffeeVariety.entries.firstOrNull { it.name == name } },
         plantingAge = preferences[Keys.PLANTING_AGE]
             ?.let { name -> PlantingAge.entries.firstOrNull { it.name == name } },
+        dataPolicyVersion = preferences[Keys.DATA_POLICY_VERSION],
+        dataPolicyAcceptedAtEpochMillis = preferences[Keys.DATA_POLICY_AT],
+        trainingRevocationPending = preferences[Keys.TRAINING_REVOCATION_PENDING] ?: false,
+        policyRevocationPending = preferences[Keys.POLICY_REVOCATION_PENDING] ?: false,
     )
 
     private object Keys {
@@ -97,6 +118,11 @@ class AccountStore @Inject constructor(
         val SESSION_EXPIRED = booleanPreferencesKey("account_session_expired")
         val COFFEE_VARIETY = stringPreferencesKey("account_coffee_variety")
         val PLANTING_AGE = stringPreferencesKey("account_planting_age")
+        val DATA_POLICY_VERSION = stringPreferencesKey("account_data_policy_version")
+        val DATA_POLICY_AT = longPreferencesKey("account_data_policy_at")
         val DEVICE_ID = stringPreferencesKey("device_id")
+        // Claves nuevas: su ausencia equivale a `false`, así que no hace falta migración.
+        val TRAINING_REVOCATION_PENDING = booleanPreferencesKey("account_training_revocation_pending")
+        val POLICY_REVOCATION_PENDING = booleanPreferencesKey("account_policy_revocation_pending")
     }
 }

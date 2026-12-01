@@ -1,14 +1,15 @@
 package co.agrovision.network.api
 
+import retrofit2.http.HTTP
 import co.agrovision.network.api.dto.CaptureBatchRequestDto
-import co.agrovision.network.api.dto.CatalogDeltaDto
+import co.agrovision.network.api.dto.ConsentRevocationDto
+import co.agrovision.network.api.dto.DataPolicyAcceptanceDto
 import co.agrovision.network.api.dto.ModelManifestDto
 import co.agrovision.network.api.dto.OtpRequestDto
 import co.agrovision.network.api.dto.OtpVerificationDto
 import co.agrovision.network.api.dto.OtpVerificationResponseDto
 import co.agrovision.network.api.dto.ProducerProfileRequestDto
 import co.agrovision.network.api.dto.ProducerProfileResponseDto
-import co.agrovision.network.api.dto.PushTokenDto
 import co.agrovision.network.api.dto.ReviewRequestBatchDto
 import co.agrovision.network.api.dto.ReviewResolutionDto
 import co.agrovision.network.api.dto.UploadBatchResponseDto
@@ -50,15 +51,6 @@ interface PublicApiService {
         @Query("deviceId") deviceId: String,
     ): Response<ModelManifestDto>
 
-    /** Sincronización incremental con ETag: un `304` cuesta una cabecera en vez
-     *  de una descarga completa, que sobre datos prepago decide si el catálogo se
-     *  actualiza o no. */
-    @GET("public/v1/pests/sync")
-    suspend fun syncCatalog(
-        @Query("since") sinceIso: String?,
-        @Header("If-None-Match") etag: String?,
-    ): Response<CatalogDeltaDto>
-
     @POST("public/v1/telemetry/field-metrics")
     suspend fun postFieldMetrics(@Body body: Map<String, String>): Response<Unit>
 }
@@ -93,9 +85,6 @@ interface AgroVisionApiService {
         @Query("since") sinceEpochMillis: Long?,
     ): Response<List<ReviewResolutionDto>>
 
-    @POST("v1/devices/push-token")
-    suspend fun registerPushToken(@Body body: PushTokenDto): Response<Unit>
-
     // ── Identidad ──
     // Sin el prefijo `v1/`: así los expone el backend.
 
@@ -115,5 +104,14 @@ interface AgroVisionApiService {
     suspend fun grantTrainingConsent(): Response<Unit>
 
     @PATCH("productores/me/consentimiento/revocar")
-    suspend fun revokeTrainingConsent(): Response<Unit>
+    suspend fun revokeTrainingConsent(@Body body: ConsentRevocationDto): Response<Unit>
+
+    @POST("auth/politica-datos/aceptar")
+    suspend fun acceptDataPolicy(@Body body: DataPolicyAcceptanceDto): Response<Unit>
+
+    @POST("auth/politica-datos/revocar")
+    suspend fun revokeDataPolicy(): Response<Unit>
+
+    @HTTP(method = "DELETE", path = "productores/me", hasBody = true)
+    suspend fun deleteAccount(@Body body: ConsentRevocationDto): Response<Unit>
 }

@@ -12,6 +12,8 @@ import co.agrovision.core.model.port.AppVersionProvider
 import co.agrovision.core.model.port.Clock
 import co.agrovision.core.model.port.ModelRegistryRepository
 import co.agrovision.core.model.port.TelemetryRecorder
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import javax.inject.Inject
 
 /**
@@ -32,24 +34,51 @@ class CheckModelUpdateUseCase @Inject constructor(
         val state = registry.currentState()
         val now = clock.nowEpochMillis()
 
-        // No más de una comprobación cada 24 h (§8.3). Más frecuente gasta datos
-        // prepago sin aportar frescura útil.
+        // Entre comprobaciones pasa un intervalo corto: la consulta del manifiesto pesa menos de 1 KB.
+        // La búsqueda manual (`force`) lo ignora.
         val elapsed = now - state.lastCheckEpochMillis
         if (!force && elapsed < AgroConstants.Model.UPDATE_CHECK_INTERVAL.inWholeMilliseconds) {
             return AgroResult.success(ModelUpdateDecision.UpToDate)
         }
 
+        // Si las últimas actualizaciones fallaron (firma, integridad, prueba de humo), repetirlas sin
+        // pausa redescargaría ~5 MB una y otra vez con datos del productor. La espera crece al doble
+        // por cada fallo seguido, hasta un día, y vale también cuando no hay modelo. La búsqueda
+        // manual la ignora: si el productor pide buscar, se consulta de verdad; responderle
+        // «ya tienes la última» por una espera interna le oculta que no tiene modelo.
+        if (!force && state.consecutiveFailures > 0 && elapsed < failureCooldownMillis(state.consecutiveFailures)) {
+            return AgroResult.success(ModelUpdateDecision.UpToDate)
+        }
+
         return registry.fetchManifest().map { manifest ->
             registry.recordCheck(now)
-            decide(manifest, state.active?.version)
+            // Sin modelo publicado la app sigue con el que trae de fábrica
+            if (manifest == null) ModelUpdateDecision.UpToDate else decide(manifest, state.active?.version)
         }
+    }
+
+    private fun failureCooldownMillis(failures: Int): Long {
+        val base = AgroConstants.Model.UPDATE_CHECK_INTERVAL.inWholeMilliseconds
+        val grown = base shl failures.coerceAtMost(MAX_FAILURE_DOUBLINGS)
+        return minOf(grown, MAX_FAILURE_COOLDOWN_MILLIS)
+    }
+
+    private companion object {
+        const val MAX_FAILURE_DOUBLINGS = 7
+        const val MAX_FAILURE_COOLDOWN_MILLIS = 24L * 60 * 60 * 1000
     }
 
     private fun decide(manifest: ModelManifest, activeVersion: String?): ModelUpdateDecision {
         // El interruptor de emergencia se atiende antes que nada: su razón de
         // ser es retirar una versión sin esperar al ciclo normal (§8.4).
+        // Solo afecta a quien lo tiene instalado: un teléfono que nunca recibió esa
+        // versión no tiene nada que revertir, y revertir su modelo actual sería un daño.
         if (manifest.killSwitch) {
-            return ModelUpdateDecision.KillSwitchTriggered(manifest.version)
+            return if (activeVersion == manifest.version) {
+                ModelUpdateDecision.KillSwitchTriggered(manifest.version)
+            } else {
+                ModelUpdateDecision.UpToDate
+            }
         }
 
         val installed = SemanticVersion.parseOrNull(manifest.minAppVersion)
@@ -92,8 +121,23 @@ class ActivateModelUseCase @Inject constructor(
     private val telemetry: TelemetryRecorder,
 ) {
 
-    suspend operator fun invoke(manifest: ModelManifest): AgroResult<Unit, DomainError> {
+    /**
+     * La búsqueda manual (Ajustes), el worker y el sondeo de primer plano pueden
+     * coincidir. Sin exclusión, dos instalaciones compartirían `staging/` y la
+     * misma ranura inactiva, y una podría sobrescribir la ranura que la otra
+     * acaba de activar. Todo el procedimiento corre bajo [ModelUpdateLock].
+     */
+    suspend operator fun invoke(manifest: ModelManifest): AgroResult<Unit, DomainError> =
+        ModelUpdateLock.withLock { install(manifest) }
+
+    private suspend fun install(manifest: ModelManifest): AgroResult<Unit, DomainError> {
         val previous = registry.currentState().active?.version
+
+        // Quien esperaba el cerrojo pudo decidir con un estado ya viejo: si otra
+        // instalación dejó activa esta versión (o una posterior), no hay nada que hacer.
+        val offered = SemanticVersion.parseOrNull(manifest.version)
+        val active = previous?.let(SemanticVersion::parseOrNull)
+        if (offered != null && active != null && active >= offered) return AgroResult.unit
 
         return registry.installToStandby(manifest)
             .flatMap { installed -> registry.activate(installed.slot) }
@@ -116,5 +160,17 @@ class ActivateModelUseCase @Inject constructor(
 class RollBackModelUseCase @Inject constructor(
     private val registry: ModelRegistryRepository,
 ) {
-    suspend operator fun invoke(): AgroResult<Unit, DomainError> = registry.rollBack()
+    suspend operator fun invoke(): AgroResult<Unit, DomainError> =
+        ModelUpdateLock.withLock { registry.rollBack() }
+}
+
+/**
+ * Exclusión de proceso para instalar, activar y revertir modelos. Es un objeto y
+ * no un singleton inyectado por la misma razón que el cerrojo de
+ * [SyncPendingUseCase]: los casos de uso no tienen ámbito y cada inyección es una
+ * instancia nueva.
+ */
+internal object ModelUpdateLock {
+    private val mutex = Mutex()
+    suspend fun <T> withLock(block: suspend () -> T): T = mutex.withLock { block() }
 }

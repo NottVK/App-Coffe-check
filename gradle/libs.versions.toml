@@ -2,8 +2,8 @@
 
 [versions]
 # ── SDK ──
-compileSdk = "35"
-targetSdk = "35"
+compileSdk = "36"
+targetSdk = "36"
 # ⚠️ INVARIANTE PLAY STORE — ver ADR-012 y PRESERVE.md §3.
 #
 # La app publicada declara minSdkVersion 22 (Android 5.1). El documento de
@@ -19,7 +19,7 @@ targetSdk = "35"
 minSdk = "22"
 
 # ── Cadena de herramientas ──
-agp = "8.7.3"
+agp = "8.9.3"
 kotlin = "2.1.0"
 ksp = "2.1.0-1.0.29"
 javaVersion = "17"
@@ -71,6 +71,7 @@ bouncycastle = "1.78.1"
 # ── Servicios Google ──
 playIntegrity = "1.4.0"
 playServicesLocation = "21.3.0"
+playAppUpdate = "2.1.0"
 firebaseBom = "33.7.0"
 googleServices = "4.4.2"
 
@@ -170,6 +171,7 @@ bouncycastle = { group = "org.bouncycastle", name = "bcprov-jdk18on", version.re
 # ── Servicios Google ──
 play-integrity = { group = "com.google.android.gms", name = "play-services-tasks", version = "18.2.0" }
 play-integrity-api = { group = "com.google.android.play", name = "integrity", version.ref = "playIntegrity" }
+play-app-update = { group = "com.google.android.play", name = "app-update-ktx", version.ref = "playAppUpdate" }
 play-services-location = { group = "com.google.android.gms", name = "play-services-location", version.ref = "playServicesLocation" }
 firebase-bom = { group = "com.google.firebase", name = "firebase-bom", version.ref = "firebaseBom" }
 firebase-messaging = { group = "com.google.firebase", name = "firebase-messaging-ktx" }

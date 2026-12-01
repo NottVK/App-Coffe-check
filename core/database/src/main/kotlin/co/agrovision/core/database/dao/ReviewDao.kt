@@ -11,6 +11,11 @@ import co.agrovision.core.database.entity.ReviewRequestEntity
 import co.agrovision.core.database.entity.ReviewRequestWithImages
 import kotlinx.coroutines.flow.Flow
 
+data class ReviewImagePaths(
+    @androidx.room.ColumnInfo(name = "image_path") val imagePath: String,
+    @androidx.room.ColumnInfo(name = "thumbnail_path") val thumbnailPath: String,
+)
+
 @Dao
 interface ReviewDao {
 
@@ -77,7 +82,7 @@ interface ReviewDao {
             server_id = COALESCE(:serverId, server_id),
             last_sync_error = :error,
             next_attempt_at = :nextAttemptAt,
-            sync_attempts = CASE WHEN :state = 'PENDING' OR :state = 'FAILED'
+            sync_attempts = CASE WHEN :countsAsAttempt AND (:state = 'PENDING' OR :state = 'FAILED')
                                  THEN sync_attempts + 1 ELSE sync_attempts END,
             status = COALESCE(:status, status)
         WHERE id = :id
@@ -90,6 +95,7 @@ interface ReviewDao {
         error: String?,
         nextAttemptAt: Long?,
         status: String?,
+        countsAsAttempt: Boolean = true,
     )
 
     /**
@@ -129,9 +135,73 @@ interface ReviewDao {
         resolvedAt: Long?,
     ): Int
 
+    @Query("SELECT * FROM review_requests WHERE id = :id OR server_id = :id LIMIT 1")
+    suspend fun findByLocalOrServerId(id: String): ReviewRequestEntity?
+
+    /** Compara y escribe en una transacción para no avisar dos veces por el mismo cambio. */
+    @Transaction
+    suspend fun mergeStatusWithNotification(
+        id: String,
+        status: String,
+        resolutionType: String?,
+        resolvedPestId: String?,
+        agronomistResponse: String?,
+        resolvedAt: Long?,
+    ): ReviewStatusMerge {
+        val previous = findByLocalOrServerId(id)
+        val changed = previous != null && status == "RESOLVED" && resolutionType != null && (
+            previous.status != status || previous.resolutionType != resolutionType ||
+                previous.resolvedPestId != resolvedPestId ||
+                previous.agronomistResponse != agronomistResponse || previous.resolvedAt != resolvedAt
+            )
+        val updated = applyRemoteStatus(id, status, resolutionType, resolvedPestId, agronomistResponse, resolvedAt)
+        return ReviewStatusMerge(updated, previous?.id?.takeIf { changed && updated > 0 })
+    }
+
     @Query("UPDATE review_requests SET resolution_read = 1 WHERE id = :id")
     suspend fun markResolutionRead(id: String)
+
+    @Query("SELECT image_path, thumbnail_path FROM review_request_images WHERE review_request_id = :id")
+    suspend fun imagePathsOf(id: String): List<ReviewImagePaths>
+
+    /** Las imágenes se borran en cascada con la solicitud. */
+    /** Al eliminar la cuenta: las solicitudes ya no existen en el servidor. */
+    @Query("DELETE FROM review_requests")
+    suspend fun deleteAll()
+
+    @Query("DELETE FROM review_requests WHERE id = :id")
+    suspend fun deleteById(id: String)
+
+    /** Rutas que otra solicitud o un análisis del historial siguen usando: la
+     *  solicitud nace de la foto del escaneo y comparte el archivo. */
+    @Query(
+        """
+        SELECT image_path FROM review_request_images WHERE image_path IN (:paths)
+        UNION
+        SELECT thumbnail_path FROM review_request_images WHERE thumbnail_path IN (:paths)
+        UNION
+        SELECT image_path FROM captures WHERE image_path IN (:paths)
+        UNION
+        SELECT thumbnail_path FROM captures WHERE thumbnail_path IN (:paths)
+        """
+    )
+    suspend fun pathsStillUsed(paths: List<String>): List<String>
+
+    /** Solicitudes que aún no salieron del teléfono y ya no deben salir (otra cuenta
+     *  inició sesión): quedan visibles como fallidas, con el motivo, y la cola no las
+     *  vuelve a tomar. */
+    @Query(
+        """
+        UPDATE review_requests
+        SET sync_state = 'FAILED', last_sync_error = :reason, next_attempt_at = NULL
+        WHERE sync_state IN ('PENDING', 'UPLOADING', 'FAILED')
+        """
+    )
+    suspend fun abandonUnsent(reason: String): Int
 
     @Query("SELECT COUNT(*) FROM review_requests WHERE sync_state = 'PENDING'")
     fun observePendingCount(): Flow<Int>
 }
+
+/** Resultado de persistencia y solicitud local cuya respuesta acaba de cambiar. */
+data class ReviewStatusMerge(val updated: Int, val notificationRequestId: String?)

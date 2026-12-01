@@ -43,13 +43,31 @@
     <string name="solicitud_fotos_listas">%1$d fotos listas</string>
     <string name="solicitud_tus_fotos">Tus fotos</string>
     <string name="solicitud_toca_repetir">Toca una foto para repetirla</string>
-    <string name="solicitud_cultivo">Cultivo</string>
     <string name="solicitud_parte">Parte de la planta</string>
+    <string name="solicitud_variedad">Variedad del café</string>
+    <string name="solicitud_edad">¿Hace cuánto está sembrado?</string>
     <string name="solicitud_nota">¿Qué has notado?</string>
     <string name="solicitud_nota_ayuda">Desde cuándo lo ves, si hay más plantas así, si aplicaste algo…</string>
-    <string name="solicitud_cafetal">Tu cafetal</string>
-    <string name="solicitud_cafetal_valor">%1$s · sembrado hace %2$s</string>
     <string name="solicitud_enviar">Enviar al agrónomo</string>
+
+    <!-- ── Ubicación exacta de la solicitud ───────────────────────────────── -->
+    <string name="ubic_buscando">Buscando tu ubicación exacta… puede tardar hasta 15 segundos.</string>
+    <string name="ubic_aceptar">Aceptar</string>
+    <string name="ubic_cancelar">Cancelar</string>
+    <string name="ubic_reintentar">Reintentar</string>
+    <string name="ubic_consent_titulo">Compartir tu ubicación exacta</string>
+    <string name="ubic_consent_cuerpo">Para que un especialista revise tu caso, compartiremos la ubicación exacta donde tomaste la foto con el administrador y el agrónomo asignado. Solo la usan para atender esta solicitud. Puedes retirar este permiso cuando quieras en Ajustes.</string>
+    <string name="ubic_lote_titulo">Esta foto no tiene ubicación exacta</string>
+    <string name="ubic_lote_cuerpo">Si sigues en el lote, confirma y tomaremos tu ubicación ahora. Si ya te fuiste, vuelve al lote y toma la foto de nuevo.</string>
+    <string name="ubic_lote_confirmar">Sigo en el lote</string>
+    <string name="ubic_permiso_titulo">Falta el permiso de ubicación</string>
+    <string name="ubic_permiso_cuerpo">El agrónomo necesita saber en qué lote está la planta. Toca «Permitir» y acepta el permiso de ubicación precisa.</string>
+    <string name="ubic_abrir_ajustes">Permitir</string>
+    <string name="ubic_gps_titulo">Activa el GPS</string>
+    <string name="ubic_gps_cuerpo">El GPS está apagado. Actívalo para tomar la ubicación exacta de tu cafetal y vuelve a enviar.</string>
+    <string name="ubic_gps_activar">Activar GPS</string>
+    <string name="ubic_timeout_titulo">No pudimos ubicarte</string>
+    <string name="ubic_timeout_cuerpo">No llegó la señal de GPS a tiempo. Sal a un lugar despejado, lejos de árboles altos, e inténtalo de nuevo.</string>
     <string name="solicitud_guardando">Guardando…</string>
 
     <string name="cultivo_cafe">Café</string>
@@ -90,13 +108,9 @@
     <string name="ingreso_finca">Nombre de la finca</string>
     <string name="ingreso_vereda">Vereda</string>
     <string name="ingreso_municipio">Municipio</string>
-    <string name="ingreso_seccion_cafetal">Tu cafetal</string>
-    <string name="ingreso_variedad">¿Qué variedad sembraste?</string>
-    <string name="ingreso_edad">¿Hace cuánto está sembrado, más o menos?</string>
     <string name="ingreso_consentimiento_titulo">Usar mis fotos para mejorar la app</string>
     <string name="ingreso_consentimiento_cuerpo">Tus fotos ayudan a que AgroVisión reconozca más plagas. Puedes cambiarlo cuando quieras.</string>
     <string name="ingreso_campo_invalido">Revisa este dato</string>
-    <string name="ingreso_elige_opcion">Elige una opción</string>
     <string name="ingreso_guardar">Guardar y enviar</string>
 
     <!-- ── Solicitud enviada ──────────────────────────────────────────────── -->
@@ -116,16 +130,24 @@
     <string name="lista_titulo">Mis solicitudes</string>
     <string name="lista_subtitulo">Aquí llegan las respuestas del agrónomo.</string>
     <string name="lista_vacia_titulo">Aún no has enviado solicitudes</string>
-    <string name="lista_vacia_cuerpo">Cuando una foto no se reconozca, toca «Que lo revise un agrónomo».</string>
-    <string name="lista_analizar">Analizar una planta</string>
+    <string name="lista_vacia_cuerpo">Toca «Nueva solicitud» para enviar fotos de tu planta a un agrónomo.</string>
+    <string name="lista_nueva_solicitud">Nueva solicitud</string>
     <string name="lista_pendientes">%1$d por enviar</string>
     <string name="lista_pendientes_cuerpo">Se envían solas cuando haya señal.</string>
     <string name="lista_enviar_ahora">Enviar ahora</string>
+    <string name="lista_envio_sin_conexion">No hay conexión. Se enviarán solas cuando vuelva la señal.</string>
+    <string name="lista_envio_datos">Estás con datos móviles y elegiste enviar solo con WiFi. Conéctate a una WiFi o cámbialo en Ajustes.</string>
+    <string name="lista_envio_cuenta">Tu cuenta aún no puede enviar. Saldrán en cuanto esté validada.</string>
+    <string name="lista_envio_ocupado">El servidor está ocupado. Lo intentaremos de nuevo en unos minutos.</string>
+    <string name="lista_envio_fallo">Algunas solicitudes no se pudieron enviar. Se reintentará.</string>
+    <string name="lista_envio_error">No se pudo enviar. Inténtalo de nuevo.</string>
     <string name="lista_sesion_titulo">Tu sesión se cerró</string>
     <string name="lista_sesion_cuerpo">Entra con tu celular para que tus solicitudes salgan.</string>
     <string name="lista_entrar">Entrar</string>
     <string name="lista_respuesta">Respuesta del agrónomo</string>
     <string name="lista_nueva">Nueva</string>
+    <string name="lista_eliminada">Solicitud eliminada</string>
+    <string name="lista_deshacer">Deshacer</string>
     <string name="lista_fotos">%1$d fotos</string>
 
     <string name="estado_por_enviar">Por enviar</string>
@@ -138,7 +160,40 @@
     <string name="resolucion_falso_negativo">Es una plaga conocida</string>
     <string name="resolucion_plaga_nueva">Es una plaga nueva</string>
     <string name="resolucion_no_plaga">No es una plaga</string>
+    <string name="resolucion_confirmada">El agrónomo confirmó el diagnóstico</string>
     <string name="resolucion_inutilizable">Las fotos no sirvieron</string>
 
     <string name="nav_solicitudes">Solicitudes</string>
+
+    <!-- Habeas data: autorización de tratamiento de datos (Ley 1581 de 2012). Responsable: SENA. -->
+    <string name="ingreso_politica_barra">Autorización de datos</string>
+    <string name="ingreso_politica_acepto">Autorizo el tratamiento de mis datos personales según la Política de Tratamiento de Datos del SENA.</string>
+    <string name="ingreso_politica_leer">Leer la política</string>
+    <string name="ingreso_politica_requerida">Para continuar tienes que autorizar el tratamiento de tus datos.</string>
+    <string name="ingreso_politica_titulo">Autoriza el uso de tus datos</string>
+    <string name="ingreso_politica_cuerpo">Antes de enviar tu solicitud necesitamos tu autorización para tratar tus datos. Solo te la pedimos una vez, o si la política cambia.</string>
+    <string name="ingreso_politica_aceptar">Aceptar y continuar</string>
+    <string name="solicitud_aviso_datos">Al enviar, compartes tus fotos y la ubicación de la captura con el agrónomo asignado.</string>
+
+    <string name="politica_titulo">Política de datos</string>
+    <string name="politica_atras">Volver</string>
+    <string name="politica_nombre">Política de Tratamiento de Datos Personales</string>
+    <string name="politica_version">Versión %1$s</string>
+    <string name="politica_intro">AgroVisión es una herramienta del SENA para el diagnóstico de plagas del café. Esta política explica cómo se tratan tus datos personales, conforme a la Ley 1581 de 2012 (habeas data) y sus decretos reglamentarios.</string>
+    <string name="politica_responsable_titulo">1. Responsable del tratamiento</string>
+    <string name="politica_responsable_cuerpo">El responsable del tratamiento de tus datos es el Servicio Nacional de Aprendizaje – SENA.</string>
+    <string name="politica_datos_titulo">2. Qué datos recolectamos</string>
+    <string name="politica_datos_cuerpo">• Tu número de celular.\n• Tu nombre, el nombre de tu finca, la vereda y el municipio.\n• Las fotos que tomas de tus cultivos.\n• La ubicación (coordenadas) del lugar donde tomas cada foto, cuando lo permites.\n• Los mensajes que intercambias con el agrónomo asignado.\n\nNo recolectamos datos sensibles.</string>
+    <string name="politica_finalidad_titulo">3. Para qué los usamos</string>
+    <string name="politica_finalidad_cuerpo">• Verificar tu identidad con un código enviado por mensaje.\n• Que un agrónomo revise tus casos y te responda.\n• Ubicar los casos para entender dónde aparecen las plagas.\n• Mejorar el modelo de reconocimiento de plagas, solo si lo autorizas aparte con la opción «Usar mis fotos para mejorar el modelo».\n• Generar estadísticas del programa sin identificarte.</string>
+    <string name="politica_compartir_titulo">4. Con quién se comparten</string>
+    <string name="politica_compartir_cuerpo">Tus fotos, la ubicación de la captura y tu información de contacto las ve el agrónomo que atiende tu solicitud y el personal autorizado del SENA que administra el programa. No vendemos tus datos.</string>
+    <string name="politica_derechos_titulo">5. Tus derechos</string>
+    <string name="politica_derechos_cuerpo">Como titular puedes: conocer, actualizar y rectificar tus datos; pedir prueba de la autorización que diste; ser informado del uso que se les da; presentar quejas ante la Superintendencia de Industria y Comercio; revocar tu autorización y pedir que se supriman tus datos cuando no exista un deber legal de conservarlos.\n\nPuedes revocar tu autorización en cualquier momento desde Ajustes › Privacidad. Si la revocas, no podrás enviar nuevas solicitudes a un agrónomo hasta que la aceptes de nuevo.</string>
+    <string name="politica_facultativo_titulo">6. Respuestas facultativas</string>
+    <string name="politica_facultativo_cuerpo">Autorizar el tratamiento es voluntario, pero sin la autorización no podemos atender tus solicitudes de revisión. Puedes seguir usando el escaneo y el catálogo de plagas sin crear cuenta.</string>
+    <string name="politica_contacto_titulo">7. Cómo ejercer tus derechos</string>
+    <string name="politica_contacto_cuerpo">Escribe al correo de ayuda publicado en la ficha de Coffee Check en Google Play, o acude al SENA en Pitalito (Huila). Puedes eliminar tu cuenta y tus datos en Ajustes › Eliminar mi cuenta o en agrovision.sbs/eliminar-cuenta. Atenderemos tu consulta o reclamo dentro de los plazos de la ley.</string>
+    <string name="politica_vigencia_titulo">8. Vigencia y cambios</string>
+    <string name="politica_vigencia_cuerpo">Conservamos tus datos mientras mantengas tu cuenta y sea necesario para las finalidades descritas. Si esta política cambia, te la volveremos a mostrar y te pediremos aceptarla de nuevo.</string>
 </resources>

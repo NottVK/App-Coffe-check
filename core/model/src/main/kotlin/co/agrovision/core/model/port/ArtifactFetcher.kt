@@ -24,9 +24,14 @@ interface ArtifactFetcher {
     suspend fun fetch(
         url: String,
         sink: OutputStream,
+        /** Tamaño que el manifiesto firmado declara: un servidor (o un CDN
+         *  comprometido) que mande más no llena el almacenamiento del teléfono. */
+        maxBytes: Long = Long.MAX_VALUE,
         onProgress: (bytesRead: Long, totalBytes: Long) -> Unit = { _, _ -> },
     ): AgroResult<Long, DomainError>
 
-    /** Para `labels.json` y `calibration.json`, que son pequeños. */
-    suspend fun fetchText(url: String): AgroResult<String, DomainError>
+    /** Para `labels.json` y `calibration.json`. Se leen enteros a memoria antes de
+     *  verificar la firma, así que nunca más de [maxBytes]: una respuesta enorme
+     *  falla en lugar de agotar la memoria. */
+    suspend fun fetchText(url: String, maxBytes: Long): AgroResult<String, DomainError>
 }

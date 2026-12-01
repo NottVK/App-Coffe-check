@@ -1,6 +1,7 @@
 // Importado explícitamente: dentro de un script Kotlin DSL, `java` se resuelve a
 // la extensión `JavaPluginExtension` del proyecto y tapa el paquete `java.*`.
 // Sin este import, `java.util.Properties()` no compila.
+import java.util.Base64
 import java.util.Properties
 
 plugins {
@@ -84,7 +85,9 @@ android {
             // El sufijo aísla la instalación de depuración de la publicada: se
             // pueden tener ambas en el mismo teléfono, que es lo que hace falta
             // para verificar la migración desde Capacitor contra datos reales.
-            applicationIdSuffix = ".debug"
+            // Se puede sobrescribir (-Pagrovision.debugIdSuffix=.debug.pruebas) para instalar junto a otra
+            // compilación firmada con otra clave sin pisarla.
+            applicationIdSuffix = providers.gradleProperty("agrovision.debugIdSuffix").getOrElse(".debug")
             versionNameSuffix = "-debug"
             isMinifyEnabled = false
             // Backend local. `network_security_config.xml` ya permite tráfico en
@@ -122,6 +125,7 @@ android {
 }
 
 dependencies {
+    implementation(libs.play.app.update)
     implementation(projects.core.model)
     implementation(projects.core.common)
     implementation(projects.core.designsystem)
@@ -168,6 +172,116 @@ dependencies {
     androidTestImplementation(libs.hilt.testing)
     kspAndroidTest(libs.hilt.compiler)
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Comprobación de la clave pública de firma de modelos
+//
+// `Ed25519SignatureVerifier.verify` devuelve `false` ante cualquier problema y
+// nunca lanza. Es lo correcto —un fallo de verificación no debe tumbar la app—
+// pero significa que con el marcador de posición puesto, TODOS los modelos se
+// rechazan **en silencio**: el productor nunca recibe una actualización y el
+// único síntoma es una línea de log que nadie está mirando.
+//
+// Se comprueba aquí, en el build, para que el fallo llegue donde se comete
+// (§3.1, «fallar rápido y visible»). Solo bloquea release: en debug se trabaja
+// sin clave real todos los días.
+// ─────────────────────────────────────────────────────────────────────────────
+val verifyModelSigningKey = tasks.register("verifyModelSigningKey") {
+    group = "verification"
+    description = "Comprueba que la clave pública de firma de modelos sea real."
+
+    val clave = providers.gradleProperty("agrovision.model.signingPublicKeyBase64")
+
+    doLast {
+        val valor = clave.get()
+
+        if (valor.startsWith("TODO")) {
+            throw GradleException(
+                """
+                |La clave pública de firma de modelos sigue siendo el marcador de posición.
+                |
+                |Sin una clave real, la app RECHAZA todos los modelos que descargue —falla
+                |cerrado, que es lo correcto, pero sin ningún síntoma visible—.
+                |
+                |Genérala con el pipeline y pega la línea que imprime:
+                |
+                |    agrovision-ml keys
+                |
+                |⚠️ Si ya hay modelos publicados, NO generes una clave nueva: los teléfonos
+                |verifican contra la que llevan embebida y rechazarían las actualizaciones.
+                """.trimMargin()
+            )
+        }
+
+        // Ed25519 en crudo son 32 bytes, que en Base64 son 44 caracteres. Un
+        // PEM o un DER pasarían la comprobación anterior y fallarían en el
+        // teléfono, donde BouncyCastle construye los parámetros sobre los bytes
+        // crudos y no sobre una envoltura.
+        val bytes = runCatching { Base64.getDecoder().decode(valor) }.getOrElse {
+            throw GradleException(
+                "La clave pública no es Base64 válido: «$valor»"
+            )
+        }
+        if (bytes.size != 32) {
+            throw GradleException(
+                "La clave pública tiene ${bytes.size} bytes y Ed25519 son 32. " +
+                    "Parece un PEM o un DER en lugar de la clave cruda; usa la línea " +
+                    "que imprime `agrovision-ml keys`."
+            )
+        }
+    }
+}
+
+// Mismo criterio para el anclaje de certificado (§15.4): con pines `TODO_…` el código los descarta en
+// silencio y la app queda con el validador por defecto, sin ningún síntoma. Se exigen al menos dos
+// (principal y respaldo) para que rotar el certificado no deje la flota sin conexión.
+val verifyCertificatePins = tasks.register("verifyCertificatePins") {
+    group = "verification"
+    description = "Comprueba que los pines SPKI del certificado sean reales (principal y respaldo)."
+
+    val pines = providers.gradleProperty("agrovision.pinning.pins")
+
+    doLast {
+        val lista = pines.get().split(',').map(String::trim).filter { it.isNotEmpty() }
+
+        if (lista.any { it.startsWith("TODO") } || lista.size < 2) {
+            throw GradleException(
+                """
+                |Los pines de certificado (agrovision.pinning.pins) no están configurados.
+                |
+                |Hacen falta al menos DOS pines SPKI SHA-256 reales: el del certificado actual
+                |y uno de respaldo. Con los marcadores TODO la app no ancla nada.
+                |
+                |Para calcular el pin del certificado en uso:
+                |
+                |    openssl s_client -connect agrovision.sbs:443 -servername agrovision.sbs </dev/null 2>/dev/null \\
+                |      | openssl x509 -pubkey -noout | openssl pkey -pubin -outform der \\
+                |      | openssl dgst -sha256 -binary | openssl enc -base64
+                """.trimMargin()
+            )
+        }
+
+        // Dos cadenas cualesquiera no bastan: OkHttp rechaza al construir el cliente un pin que no sea
+        // Base64 de un SHA-256, y uno duplicado no es un respaldo. Se exige formato y que sean distintos.
+        lista.forEach { pin ->
+            val bytes = runCatching { Base64.getDecoder().decode(pin) }.getOrNull()
+            if (bytes == null || bytes.size != 32) {
+                throw GradleException(
+                    "El pin «$pin» no es un SHA-256 en Base64 (32 bytes). Usa la salida del comando " +
+                        "openssl de arriba, sin el prefijo `sha256/`."
+                )
+            }
+        }
+        if (lista.toSet().size != lista.size) {
+            throw GradleException(
+                "agrovision.pinning.pins repite un pin: el de respaldo tiene que ser de OTRA clave."
+            )
+        }
+    }
+}
+
+tasks.matching { it.name == "bundleRelease" || it.name == "assembleRelease" }
+    .configureEach { dependsOn(verifyModelSigningKey, verifyCertificatePins) }
 
 // Firebase Cloud Messaging solo si hay configuración. Mantiene el proyecto
 // compilable para quien clona sin credenciales, que es el caso de cualquiera

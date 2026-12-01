@@ -17,8 +17,6 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
 
     <!-- Ubicación: opcional, se solicita en contexto y nunca al arrancar
          (§12.2). El productor puede además elegir precisión de vereda. -->
@@ -30,6 +28,12 @@
          rechaza lo que no sirva. -->
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
+
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+    </queries>
 
     <application
         android:name=".AgroVisionApplication"
@@ -59,7 +63,7 @@
         <!--
           ⚠️ ESTE ALIAS ES OBLIGATORIO. No lo borres «porque parece redundante».
 
-          La app publicada exporta `io.ionic.starter.MainActivity` como LANZADOR.
+          La app publicada exporta `io.ionic.coffee.MainActivity` como LANZADOR.
           Ese nombre de componente está guardado en:
             · los accesos directos que los usuarios anclaron a su pantalla de inicio
             · el historial del lanzador
@@ -79,7 +83,7 @@
           publicado.
         -->
         <activity-alias
-            android:name="io.ionic.starter.MainActivity"
+            android:name="io.ionic.coffee.MainActivity"
             android:targetActivity="co.agrovision.MainActivity"
             android:exported="true"
             android:label="@string/app_name">
@@ -97,14 +101,10 @@
           `foregroundServiceType="dataSync"` es obligatorio desde API 34 y hay que
           justificarlo en el formulario de Play (PRESERVE.md §4).
         -->
-        <service
-            android:name="co.agrovision.sync.worker.SyncForegroundService"
-            android:exported="false"
-            android:foregroundServiceType="dataSync" />
 
         <!--
           FileProvider. La autoridad se conserva EXACTA: `${applicationId}` se
-          expande a `io.ionic.starter`, igual que en la app publicada. Cualquier
+          expande a `com.coffeecheck.app`, igual que en la app publicada. Cualquier
           URI que se haya persistido apunta ahí.
         -->
         <provider

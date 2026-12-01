@@ -1,5 +1,11 @@
 package co.agrovision.feature.scan
 
+import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
+import co.agrovision.core.designsystem.component.indicativeSeverity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Arrangement
@@ -63,7 +69,9 @@ fun ScanScreen(
     onIntent: (ScanIntent) -> Unit,
     cameraPreview: @Composable (Modifier) -> Unit,
     modifier: Modifier = Modifier,
+    voiceReadout: Boolean = false,
 ) {
+    ScanResultReadout(state, voiceReadout)
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -172,7 +180,7 @@ private fun IdentifiedContent(state: ScanUiState.Identified, onIntent: (ScanInte
             tint = MaterialTheme.colorScheme.onSecondaryContainer,
         )
         SeverityStrip(
-            level = SeverityLevel.MODERADO,
+            level = state.pest.kind.indicativeSeverity(),
             density = SeverityStripDensity.PROMINENT,
         )
         Text(state.pest.commonName, style = MaterialTheme.typography.headlineMedium)
@@ -184,15 +192,27 @@ private fun IdentifiedContent(state: ScanUiState.Identified, onIntent: (ScanInte
 
         ConfidenceBar(confidence = state.confidence)
 
-        // Honestidad sobre las capacidades del reconocedor activo (ADR-014).
-        // Con el modelo heredado no hay compuertas 2 y 3, y callarlo sería
-        // presentar como diagnóstico algo que el sistema no puede respaldar.
+        // Sin detector de desconocidos hay que decirlo (ADR-014)
         if (!state.uncertaintyGatesActive) {
             Text(
                 text = stringResource(R.string.scan_aviso_modelo_heredado),
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodySmall,
                 color = AgroTheme.semantic.mutedText,
             )
+        }
+
+        SecondaryFieldButton(
+            text = stringResource(R.string.scan_ver_ficha),
+            icon = Icons.AutoMirrored.Filled.MenuBook,
+            onClick = { onIntent(ScanIntent.OpenPestDetail(state.pest.id)) },
+        )
+
+        // Escenarios automáticos de la regla en caché. `zone` sigue a la regla
+        // (ScanViewModel.watchZone): si el servidor la retira, el bloque desaparece.
+        // Prototipo de daño en la hoja por color: junto a los escenarios, solo con regla.
+        state.zone?.let { zone ->
+            LeafDamageBlock(state.leafDamage)
+            ZoneScenariosBlock(zone.rule, damage = state.leafDamage?.result)
         }
 
         PrimaryFieldButton(
@@ -200,11 +220,9 @@ private fun IdentifiedContent(state: ScanUiState.Identified, onIntent: (ScanInte
             icon = Icons.Filled.Check,
             onClick = { onIntent(ScanIntent.ConfirmPrediction(state.captureId)) },
         )
-        SecondaryFieldButton(
-            text = stringResource(R.string.scan_no_es_esto),
-            icon = Icons.AutoMirrored.Filled.HelpOutline,
-            onClick = { onIntent(ScanIntent.CreateReviewRequest(state.captureId)) },
-        )
+        // Sin regla en caché `zone` es null: no hay botón ni tabla inventada.
+        state.zone?.let { zone -> ZoneSection(zone, state.leafDamage.estimatedPct, onIntent) }
+        NotThisSection(state.captureId, state.correctionOptions, onIntent)
     }
 }
 
@@ -225,10 +243,7 @@ private fun NotAPestContent(state: ScanUiState.NotAPest, onIntent: (ScanIntent) 
             text = stringResource(R.string.scan_entendido),
             onClick = { onIntent(ScanIntent.DismissResult) },
         )
-        SecondaryFieldButton(
-            text = stringResource(R.string.scan_no_es_esto),
-            onClick = { onIntent(ScanIntent.CreateReviewRequest(state.captureId)) },
-        )
+        NotThisSection(state.captureId, state.correctionOptions, onIntent)
     }
 }
 
@@ -342,6 +357,38 @@ private fun ErrorContent(state: ScanUiState.Error, onIntent: (ScanIntent) -> Uni
             null
         },
     )
+}
+
+/**
+ * «No es esto»: primero se pregunta qué cree que es. La respuesta se guarda como corrección y se envía
+ * (es la medida real de cómo acierta el modelo en campo); quien no lo sepa pide la revisión del agrónomo.
+ */
+@Composable
+private fun NotThisSection(captureId: String, options: List<CorrectionOption>, onIntent: (ScanIntent) -> Unit) {
+    var open by rememberSaveable(captureId) { mutableStateOf(false) }
+    if (!open) {
+        SecondaryFieldButton(
+            text = stringResource(R.string.scan_no_es_esto),
+            icon = Icons.AutoMirrored.Filled.HelpOutline,
+            // Sin modelo cargado no hay clases que ofrecer: directo al agrónomo
+            onClick = {
+                if (options.isEmpty()) onIntent(ScanIntent.CreateReviewRequest(captureId)) else open = true
+            },
+        )
+        return
+    }
+    Text(stringResource(R.string.scan_que_crees_que_es), style = MaterialTheme.typography.titleMedium)
+    options.forEach { option ->
+        SecondaryFieldButton(
+            text = option.label,
+            onClick = { onIntent(ScanIntent.CorrectPrediction(captureId, option.classId)) },
+        )
+    }
+    PrimaryFieldButton(
+        text = stringResource(R.string.scan_no_se_agronomo),
+        onClick = { onIntent(ScanIntent.CreateReviewRequest(captureId)) },
+    )
+    SecondaryFieldButton(text = stringResource(R.string.scan_volver), onClick = { open = false })
 }
 
 /** Contenedor común de los resultados. Desplazable porque en un teléfono de

@@ -53,14 +53,30 @@ data class Account(
      *  solicitud: el perfil del backend no tiene dónde guardarlos. */
     val coffeeVariety: CoffeeVariety? = null,
     val plantingAge: PlantingAge? = null,
+    /** Versión de la política de datos que el productor aceptó y cuándo. Es una
+     *  copia local: la autoridad es el servidor, que guarda la aceptación como
+     *  prueba de la autorización. `null` si no ha aceptado o la revocó. */
+    val dataPolicyVersion: String? = null,
+    val dataPolicyAcceptedAtEpochMillis: Long? = null,
+    /** Revocaciones aplicadas en el teléfono que el servidor aún no confirmó. Se
+     *  guardan para reintentarlas al sincronizar y para que la interfaz siga
+     *  avisando aunque se cierre la app. */
+    val trainingRevocationPending: Boolean = false,
+    val policyRevocationPending: Boolean = false,
 ) {
-    /** Lo que falta para poder enviar solicitudes: sesión vigente, perfil en el
-     *  servidor y los datos del cafetal. */
+    /** Falta aceptar la política vigente (nunca la aceptó, la revocó, o cambió
+     *  de versión). Se pide una vez, al enviar una solicitud; no en cada envío. */
+    val needsPolicy: Boolean
+        get() = dataPolicyVersion != DataPolicy.CURRENT_VERSION
+
+    /** Lo que falta para poder enviar solicitudes: sesión vigente y perfil en el
+     *  servidor. Los datos del cafetal cambian seguido y se editan en Ajustes;
+     *  no bloquean el envío. */
     val needsSignIn: Boolean
         get() = tier == UserTier.T0_ANONIMO || sessionExpired
 
     val needsProfile: Boolean
-        get() = tier != UserTier.T2_VALIDADO || coffeeVariety == null || plantingAge == null
+        get() = tier != UserTier.T2_VALIDADO
 
     companion object {
         fun anonymous(deviceId: String) = Account(

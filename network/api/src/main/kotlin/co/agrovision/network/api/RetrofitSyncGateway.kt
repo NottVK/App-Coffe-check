@@ -10,10 +10,9 @@ import co.agrovision.core.common.Float16Codec
 import co.agrovision.core.common.map
 import co.agrovision.core.model.DomainError
 import co.agrovision.core.model.capture.Capture
+import co.agrovision.core.model.capture.GeoPoint
 import co.agrovision.core.model.mlmodel.ModelChannel
 import co.agrovision.core.model.mlmodel.ModelManifest
-import co.agrovision.core.model.pest.PestTaxon
-import co.agrovision.core.model.port.CatalogDelta
 import co.agrovision.core.model.port.SyncGateway
 import co.agrovision.core.model.port.UploadOutcome
 import co.agrovision.core.model.port.UploadStatus
@@ -42,6 +41,7 @@ import okhttp3.RequestBody.Companion.asRequestBody
 import retrofit2.Response
 import java.io.File
 import java.io.IOException
+import kotlinx.serialization.SerializationException
 import javax.inject.Inject
 import javax.inject.Named
 import javax.inject.Singleton
@@ -115,6 +115,15 @@ class RetrofitSyncGateway @Inject constructor(
             ?: return@withContext AgroResult.failure(
                 DomainError.RemoteFailure(0, "URL de subida inválida")
             )
+        // Con una API en HTTPS (release), la foto tampoco puede salir en claro,
+        // aunque el servidor devuelva una URL `http://`. La configuración de
+        // seguridad de red no cubre API 22-23, así que se comprueba aquí. Solo
+        // contra un backend local en HTTP (depuración) se admite HTTP.
+        if (!url.isHttps && apiBase.isHttps) {
+            return@withContext AgroResult.failure(
+                DomainError.RemoteFailure(0, "URL de subida sin HTTPS")
+            )
+        }
 
         try {
             val call = client.newCall(
@@ -139,47 +148,18 @@ class RetrofitSyncGateway @Inject constructor(
         }
     }
 
-    override suspend fun fetchCatalogDelta(
-        sinceEpochMillis: Long?,
-        etag: String?,
-    ): AgroResult<CatalogDelta, DomainError> = withContext(io) {
-        try {
-            val response = publicApi.syncCatalog(sinceIso = sinceEpochMillis?.toString(), etag = etag)
-
-            // 304 no es un error: es el ETag funcionando y ahorrándole al
-            // productor la descarga completa del catálogo.
-            if (response.code() == NOT_MODIFIED) {
-                return@withContext AgroResult.success(CatalogDelta.NotModified)
-            }
-            val body = response.body()
-                ?: return@withContext AgroResult.failure(
-                    DomainError.RemoteFailure(response.code(), response.message())
-                )
-
-            AgroResult.success(
-                CatalogDelta.Changed(
-                    upserted = body.upserted.map { it.toDomain() },
-                    deletedIds = body.deletedIds,
-                    etag = body.etag,
-                    serverTimeEpochMillis = body.serverTime,
-                )
-            )
-        } catch (error: IOException) {
-            AgroResult.failure(DomainError.NoConnection)
-        }
-    }
-
     override suspend fun fetchMyResolutions(
         sinceEpochMillis: Long?,
     ): AgroResult<List<RemoteReviewStatus>, DomainError> = withContext(io) {
-        request { api.myResolutions(sinceEpochMillis) }
+        // 204 en la consulta de estados: no hay nada nuevo desde el cursor.
+        request(onNoContent = { emptyList() }) { api.myResolutions(sinceEpochMillis) }
             .map { rows -> rows.mapNotNull { it.toDomain() } }
     }
 
     override suspend fun fetchModelManifest(
         appVersion: String,
         deviceId: String,
-    ): AgroResult<ModelManifest, DomainError> = withContext(io) {
+    ): AgroResult<ModelManifest?, DomainError> = withContext(io) {
         try {
             val response = publicApi.currentModel(appVersion = appVersion, deviceId = deviceId)
             val body = response.body()
@@ -188,6 +168,8 @@ class RetrofitSyncGateway @Inject constructor(
                     AgroResult.failure(
                         DomainError.RemoteFailure(response.code(), response.message())
                     )
+                // 204: el servidor todavía no publicó ningún modelo. No es un fallo.
+                response.code() == NO_CONTENT -> AgroResult.success(null)
                 body == null ->
                     AgroResult.failure(DomainError.RemoteFailure(response.code(), "sin cuerpo"))
                 else -> AgroResult.success(
@@ -208,49 +190,102 @@ class RetrofitSyncGateway @Inject constructor(
             }
         } catch (error: IOException) {
             AgroResult.failure(DomainError.NoConnection)
+        } catch (error: SerializationException) {
+            // Un manifiesto con un campo nulo o renombrado no debe cerrar la app en cada apertura
+            AgroResult.failure(DomainError.RemoteFailure(0, "manifiesto con formato inesperado"))
+        } catch (error: IllegalArgumentException) {
+            AgroResult.failure(DomainError.RemoteFailure(0, "manifiesto con formato inesperado"))
         }
     }
 
-    override suspend fun registerPushToken(token: String): AgroResult<Unit, DomainError> =
-        withContext(io) {
-            request {
-                api.registerPushToken(
-                    co.agrovision.network.api.dto.PushTokenDto(token, "")
-                )
-            }.map { }
+    override suspend fun postFieldMetrics(
+        metrics: Map<String, String>,
+    ): AgroResult<Unit, DomainError> = withContext(io) {
+        try {
+            val response = publicApi.postFieldMetrics(metrics)
+            if (response.isSuccessful) {
+                AgroResult.unit
+            } else {
+                AgroResult.failure(DomainError.RemoteFailure(response.code(), response.message()))
+            }
+        } catch (error: IOException) {
+            AgroResult.failure(DomainError.NoConnection)
         }
+    }
 
     // ── Utilidades ───────────────────────────────────────────────────────────
 
-    private inline fun <T> request(block: () -> Response<T>): AgroResult<T, DomainError> = try {
+    /**
+     * @param onNoContent qué significa un 204 para ESTE endpoint. Sin él, un 204 es una
+     *   respuesta sin el cuerpo que se esperaba: un lote sin resultados no puede darse
+     *   por subido.
+     */
+    private inline fun <T> request(
+        noinline onNoContent: (() -> T)? = null,
+        block: () -> Response<T>,
+    ): AgroResult<T, DomainError> = try {
         val response = block()
         val body = response.body()
         when {
             // JWT vencido o ausente. Se distingue de los demás fallos porque no
             // es culpa del lote: la cola espera sin gastar reintentos.
             response.code() == UNAUTHORIZED -> AgroResult.failure(DomainError.NotSignedIn)
+            response.code() == TOO_MANY_REQUESTS || response.code() == SERVICE_UNAVAILABLE ->
+                AgroResult.failure(DomainError.RateLimited(retryAfterMillis(response.headers()["Retry-After"])))
+            response.code() == UNPROCESSABLE &&
+                response.errorBody()?.string()?.contains(EXACT_LOCATION_CODE) == true ->
+                AgroResult.failure(DomainError.ExactLocationRequired)
             !response.isSuccessful ->
                 AgroResult.failure(DomainError.RemoteFailure(response.code(), response.message()))
-            body == null && response.code() == NO_CONTENT ->
-                @Suppress("UNCHECKED_CAST")
-                AgroResult.success(Unit as T)
+            body == null && response.code() == NO_CONTENT && onNoContent != null ->
+                AgroResult.success(onNoContent())
             body == null ->
                 AgroResult.failure(DomainError.RemoteFailure(response.code(), "sin cuerpo"))
             else -> AgroResult.success(body)
         }
     } catch (error: IOException) {
         AgroResult.failure(DomainError.NoConnection)
+    } catch (error: SerializationException) {
+        // Un cuerpo que no encaja con el contrato no debe tumbar la app: es un fallo del servidor
+        AgroResult.failure(DomainError.RemoteFailure(0, "respuesta con formato inesperado"))
+    } catch (error: IllegalArgumentException) {
+        AgroResult.failure(DomainError.RemoteFailure(0, "respuesta con formato inesperado"))
+    }
+
+    /** `Retry-After` en segundos; sin cabecera o ilegible, un minuto. Tope de diez minutos. */
+    private fun retryAfterMillis(header: String?): Long {
+        val seconds = header?.trim()?.toLongOrNull()?.takeIf { it > 0 } ?: DEFAULT_RETRY_AFTER_SECONDS
+        return minOf(seconds, MAX_RETRY_AFTER_SECONDS) * 1_000L
     }
 
     private companion object {
+        const val TOO_MANY_REQUESTS = 429
+        const val SERVICE_UNAVAILABLE = 503
+        const val DEFAULT_RETRY_AFTER_SECONDS = 60L
+        const val MAX_RETRY_AFTER_SECONDS = 600L
         const val JPEG = "image/jpeg"
-        const val NOT_MODIFIED = 304
         const val NO_CONTENT = 204
         const val UNAUTHORIZED = 401
+        const val UNPROCESSABLE = 422
+        const val EXACT_LOCATION_CODE = "ubicacion_exacta_requerida"
     }
 }
 
 // ── Mapeo dominio → DTO ──────────────────────────────────────────────────────
+
+/**
+ * `precision` sale del propio punto: un punto redondeado o de origen incierto se
+ * marca `coarse` y no lleva altitud. Nunca se etiqueta `exact` una coordenada que
+ * no lo es.
+ */
+internal fun GeoPoint.toDto() = LocationDto(
+    latitude = latitude,
+    longitude = longitude,
+    accuracyMeters = accuracyMeters,
+    precision = if (isExact) LocationDto.PRECISION_EXACT else LocationDto.PRECISION_COARSE,
+    altitudeMeters = altitudeMeters.takeIf { isExact },
+    mock = isMock,
+)
 
 private fun Capture.toDto() = CaptureDto(
     id = id,
@@ -262,14 +297,15 @@ private fun Capture.toDto() = CaptureDto(
     gateOutcome = gateOutcome.name,
     // float16 en Base64: la mitad de bytes que float32, sin pérdida relevante
     // para la agrupación por similitud del servidor.
-    embedding = embedding?.let {
+    // Un modelo simple no tiene embedding: no se manda uno vacío
+    embedding = embedding?.takeIf { it.dimension > 0 }?.let {
         Base64.encodeToString(Float16Codec.encode(it.values), Base64.NO_WRAP)
     },
     userCorrectionClassId = userCorrectionClassId,
     userConfirmed = userConfirmed,
     cropType = cropType?.name,
     plantOrgan = plantOrgan?.name,
-    location = location?.let { LocationDto(it.latitude, it.longitude, it.accuracyMeters) },
+    location = location?.toDto(),
 )
 
 private fun ReviewRequest.toDto() = ReviewRequestDto(
@@ -279,12 +315,13 @@ private fun ReviewRequest.toDto() = ReviewRequestDto(
     plantOrgan = plantOrgan.name,
     noteText = noteText,
     createdAt = createdAtEpochMillis,
-    location = location?.let { LocationDto(it.latitude, it.longitude, it.accuracyMeters) },
+    location = location?.toDto(),
+    modelVersion = modelVersion,
     images = images.map { image ->
         ReviewImageDto(
             id = image.id,
             angle = image.angle.name,
-            embedding = image.embedding?.let {
+            embedding = image.embedding?.takeIf { it.dimension > 0 }?.let {
                 Base64.encodeToString(Float16Codec.encode(it.values), Base64.NO_WRAP)
             },
         )
@@ -333,42 +370,3 @@ private fun ReviewResolutionDto.toDomain(): RemoteReviewStatus? {
     )
 }
 
-private fun co.agrovision.network.api.dto.PestDto.toDomain(): PestTaxon = PestTaxon(
-    id = id,
-    scientificName = scientificName,
-    commonName = commonName,
-    localSynonyms = localSynonyms,
-    crop = co.agrovision.core.model.pest.CropType.entries
-        .firstOrNull { it.name.equals(crop, ignoreCase = true) }
-        ?: co.agrovision.core.model.pest.CropType.OTRO,
-    affectedOrgans = affectedOrgans.mapNotNull { name ->
-        co.agrovision.core.model.pest.PlantOrgan.entries
-            .firstOrNull { it.name.equals(name, ignoreCase = true) }
-    },
-    description = description,
-    recommendations = recommendations.map {
-        co.agrovision.core.model.pest.ManagementRecommendation(
-            kind = co.agrovision.core.model.pest.ManagementKind.entries
-                .firstOrNull { kind -> kind.name.equals(it.kind, ignoreCase = true) }
-                ?: co.agrovision.core.model.pest.ManagementKind.MONITOREO,
-            summary = it.summary,
-            detail = it.detail,
-            activeIngredient = it.activeIngredient,
-            dosage = it.dosage,
-            preHarvestIntervalDays = it.preHarvestIntervalDays,
-        )
-    },
-    imageRefs = images,
-    version = version,
-    kind = co.agrovision.core.model.pest.PestKind.parse(kind),
-    reference = reference?.takeIf { it.isNotBlank() },
-    // Sin aval, la ficha se muestra sin sección de manejo (§13.6). El servidor
-    // decide; el cliente solo respeta la ausencia.
-    approval = approval?.let {
-        co.agrovision.core.model.pest.ProfessionalApproval(
-            agronomistName = it.agronomistName,
-            licenseNumber = it.licenseNumber,
-            approvedAtEpochMillis = it.approvedAt,
-        )
-    },
-)

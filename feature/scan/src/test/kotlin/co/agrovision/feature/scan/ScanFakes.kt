@@ -1,10 +1,10 @@
 package co.agrovision.feature.scan
 
+import co.agrovision.core.model.mlmodel.ModelLabel
 import co.agrovision.core.common.AgroResult
 import co.agrovision.core.model.DomainError
 import co.agrovision.core.model.capture.Capture
 import co.agrovision.core.model.capture.GeoPoint
-import co.agrovision.core.model.capture.LocationPrecision
 import co.agrovision.core.model.capture.SyncState
 import co.agrovision.core.model.pest.PestTaxon
 import co.agrovision.core.model.port.CaptureRepository
@@ -13,7 +13,12 @@ import co.agrovision.core.model.port.Clock
 import co.agrovision.core.model.port.IdGenerator
 import co.agrovision.core.model.port.ImageQualityInspector
 import co.agrovision.core.model.port.ImageStore
+import co.agrovision.core.model.port.FixResult
 import co.agrovision.core.model.port.LocationProvider
+import co.agrovision.core.model.port.ReviewRequestRepository
+import co.agrovision.core.model.review.RemoteReviewStatus
+import co.agrovision.core.model.review.ReviewRequest
+import co.agrovision.core.model.review.ReviewStatus
 import co.agrovision.core.model.port.PestCatalogRepository
 import co.agrovision.core.model.port.PestClassifier
 import co.agrovision.core.model.port.SettingsRepository
@@ -59,6 +64,7 @@ class FakeUncertaintyGate(
 class FakeClassifier(
     var version: String? = "2.0.0",
     var inference: RawInference? = null,
+    var classes: List<ModelLabel> = emptyList(),
 ) : PestClassifier {
     var warmUpCalls = 0
     var released = false
@@ -69,6 +75,8 @@ class FakeClassifier(
         inference ?: error("Se pidió una clasificación sin inferencia configurada")
 
     override fun activeModelVersion(): String? = version
+
+    override fun knownClasses(): List<ModelLabel> = classes
 
     override fun release() { released = true }
 }
@@ -106,6 +114,9 @@ class FakeCaptureRepository(
 
     override suspend fun findById(id: String): Capture? = saved.firstOrNull { it.id == id }
     override suspend fun nextBatchToUpload(limit: Int, nowEpochMillis: Long) = emptyList<Capture>()
+    override suspend fun requeueStuckUploads() = Unit
+    override suspend fun skipUnsent() = Unit
+    override suspend fun delete(id: String) { saved.removeAll { it.id == id } }
     override suspend fun updateSyncState(
         id: String,
         state: SyncState,
@@ -151,8 +162,57 @@ class FakeSettings(
     }
 }
 
-class FakeLocationProvider(private val point: GeoPoint? = null) : LocationProvider {
+/**
+ * [point] es lo que ve una captura (último fix); [fix] es lo que devuelve el GPS
+ * al pedir una revisión. Por defecto, el mismo punto; sin punto, GPS apagado.
+ */
+class FakeLocationProvider(
+    private val point: GeoPoint? = null,
+    var fix: FixResult = point?.let { FixResult.Fix(it) } ?: FixResult.GpsDisabled,
+) : LocationProvider {
+    var fixRequests = 0
+
     override suspend fun currentLocation(): GeoPoint? = point
+
+    override suspend fun acquireExactFix(timeout: kotlin.time.Duration): FixResult {
+        fixRequests++
+        return fix
+    }
+}
+
+/** Solicitudes en memoria: lo guardado es justo lo que luego se enviaría. */
+class FakeReviewRepository : ReviewRequestRepository {
+    val saved = mutableListOf<ReviewRequest>()
+
+    override fun observeMine(): Flow<List<ReviewRequest>> = MutableStateFlow(saved.toList())
+    override fun observeById(id: String): Flow<ReviewRequest?> =
+        MutableStateFlow(saved.firstOrNull { it.id == id })
+    override fun observeUnreadResolutions(): Flow<List<ReviewRequest>> = MutableStateFlow(emptyList())
+    override fun observePendingCount(): Flow<Int> = MutableStateFlow(saved.size)
+
+    override suspend fun save(request: ReviewRequest): AgroResult<Unit, DomainError> {
+        saved += request
+        return AgroResult.unit
+    }
+
+    override suspend fun nextBatchToUpload(limit: Int, nowEpochMillis: Long) = saved.toList()
+    override suspend fun updateSyncState(
+        id: String,
+        state: SyncState,
+        serverId: String?,
+        error: String?,
+        nextAttemptAtEpochMillis: Long?,
+        status: ReviewStatus?,
+        countsAsAttempt: Boolean,
+    ) = Unit
+
+    override suspend fun mergeRemoteStatuses(statuses: List<RemoteReviewStatus>) = 0
+    override suspend fun statusCursor(): Long? = null
+    override suspend fun updateStatusCursor(sinceEpochMillis: Long) = Unit
+    override suspend fun markResolutionRead(id: String) = Unit
+    override suspend fun delete(id: String) {
+        saved.removeAll { it.id == id }
+    }
 }
 
 class FakeTelemetry : TelemetryRecorder {
@@ -191,5 +251,25 @@ class SequentialIds(private val prefix: String = "captura-") : IdGenerator {
     override fun newId(): String = "$prefix${++counter}"
 }
 
-/** Se ignora en las pruebas de este archivo, pero el caso de uso lo exige. */
-val NoLocation = LocationPrecision.VEREDA
+class FakeZoneRules(
+    val rules: MutableMap<String, co.agrovision.core.model.zone.ZoneRule> = mutableMapOf(),
+) : co.agrovision.core.model.port.ZoneRuleRepository {
+    val plants = MutableStateFlow(co.agrovision.core.model.zone.ZoneDefaults.PLANTS_PER_HA)
+    /** Cambia con cada escritura del «worker» ([save]/[clear]) para reemitir en [observe]. */
+    private val revision = MutableStateFlow(0)
+    var observers = 0
+        private set
+    override suspend fun cached(type: String) = rules[type]?.let { co.agrovision.core.model.port.CachedZoneRule(it, null) }
+    override fun observe(type: String): Flow<co.agrovision.core.model.port.CachedZoneRule?> = kotlinx.coroutines.flow.flow {
+        observers++
+        try {
+            revision.collect { emit(rules[type]?.let { co.agrovision.core.model.port.CachedZoneRule(it, null) }) }
+        } finally {
+            observers--
+        }
+    }
+    override suspend fun save(type: String, rule: co.agrovision.core.model.zone.ZoneRule, etag: String?) { rules[type] = rule; revision.value++ }
+    override suspend fun clear(type: String) { rules.remove(type); revision.value++ }
+    override fun observePlantsPerHa(): Flow<Int> = plants
+    override suspend fun setPlantsPerHa(value: Int) { plants.value = value }
+}

@@ -1,5 +1,7 @@
 package co.agrovision.feature.scan
 
+import co.agrovision.core.model.mlmodel.ModelLabel
+import kotlinx.coroutines.flow.first
 import co.agrovision.core.model.DomainError
 import co.agrovision.core.model.pest.CropType
 import co.agrovision.core.model.pest.PestTaxon
@@ -25,6 +27,12 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertInstanceOf
+import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Assertions.assertNull
+import co.agrovision.core.model.zone.LeafDamageResult
+import co.agrovision.core.model.zone.SeverityBand
+import co.agrovision.core.model.zone.ZoneRule
+import co.agrovision.core.model.zone.ZoneRuleRow
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -65,6 +73,7 @@ class ScanViewModelTest {
     private val images = FakeImageStore()
     private val settings = FakeSettings()
     private val telemetry = FakeTelemetry()
+    private val zoneRules = FakeZoneRules()
 
     private fun viewModel() = ScanViewModel(
         classifyImage = ClassifyImageUseCase(quality, classifier, gate, catalog),
@@ -79,6 +88,9 @@ class ScanViewModelTest {
         confirmPrediction = ConfirmPredictionUseCase(captures),
         correctPrediction = CorrectPredictionUseCase(captures, telemetry),
         classifier = classifier,
+        telemetry = telemetry,
+        zoneRules = zoneRules,
+        computation = dispatcher,
     )
 
     /**
@@ -297,21 +309,311 @@ class ScanViewModelTest {
         assertTrue(classifier.released)
     }
 
+    // ── Zona a vigilar ───────────────────────────────────────────────────────
+
+    @Test
+    fun `con regla en cache se ofrece la zona y se estima con los controles manuales`() = runTest(dispatcher) {
+        givenIdentified(classId = "Leaf rust")
+        zoneRules.rules["roya"] = ROYA_RULE
+
+        val subject = readyViewModel()
+        subject.onIntent(ScanIntent.Capture(image()))
+        val offered = assertInstanceOf(ScanUiState.Identified::class.java, subject.state.value)
+        assertEquals(ROYA_RULE, offered.zone!!.rule)
+        assertEquals(5000, offered.zone!!.plantsPerHa)
+
+        subject.onIntent(ScanIntent.EstimateZone(SeverityBand.MUY_ALTA, incidencePct = 55, plantsPerHa = 5000))
+
+        val estimate = (subject.state.value as ScanUiState.Identified).zone!!.estimate!!
+        assertEquals(4, estimate.filaAplicada.orden)
+        assertEquals(353, estimate.plantasMin)
+        assertEquals(1414, estimate.plantasMax)
+        assertFalse(estimate.calibrada)
+        // El resultado no se persiste: la captura guardada es la misma de antes.
+        assertEquals(1, captures.saved.size)
+    }
+
+    @Test
+    fun `una regla en cache que no cumple el contrato no se ofrece`() = runTest(dispatcher) {
+        givenIdentified(classId = "Leaf rust")
+        // Sin la fila 100/100 la tabla no cubre toda observación (isValidFor la rechaza).
+        zoneRules.rules["roya"] = ROYA_RULE.copy(filas = ROYA_RULE.filas.dropLast(1))
+
+        val subject = readyViewModel()
+        subject.onIntent(ScanIntent.Capture(image()))
+
+        assertNull(assertInstanceOf(ScanUiState.Identified::class.java, subject.state.value).zone)
+    }
+
+    @Test
+    fun `la densidad de siembra editada se guarda`() = runTest(dispatcher) {
+        givenIdentified(classId = "Leaf rust")
+        zoneRules.rules["roya"] = ROYA_RULE
+
+        val subject = readyViewModel()
+        subject.onIntent(ScanIntent.Capture(image()))
+        subject.onIntent(ScanIntent.EstimateZone(SeverityBand.POCA, incidencePct = 5, plantsPerHa = 3300))
+
+        assertEquals(3300, zoneRules.plants.value)
+        assertEquals(1, (subject.state.value as ScanUiState.Identified).zone!!.estimate!!.filaAplicada.orden)
+    }
+
+    @Test
+    fun `la estimacion guarda los datos con que se calculo y se marca desactualizada si cambian`() = runTest(dispatcher) {
+        givenIdentified(classId = "Leaf rust")
+        zoneRules.rules["roya"] = ROYA_RULE
+
+        val subject = readyViewModel()
+        subject.onIntent(ScanIntent.Capture(image()))
+        val before = (subject.state.value as ScanUiState.Identified).zone!!
+        assertFalse(before.isStale(null))
+
+        // La incidencia fuera de rango se acota y se guarda ya acotada.
+        subject.onIntent(ScanIntent.EstimateZone(SeverityBand.MEDIA, incidencePct = 130, plantsPerHa = 4000))
+
+        val zone = (subject.state.value as ScanUiState.Identified).zone!!
+        val inputs = ZoneInputs(SeverityBand.MEDIA, 100, 4000)
+        assertEquals(inputs, zone.inputs)
+        assertFalse(zone.isStale(inputs))
+        assertTrue(zone.isStale(inputs.copy(severity = SeverityBand.ALTA)))
+        assertTrue(zone.isStale(inputs.copy(incidencePct = 95)))
+        assertTrue(zone.isStale(inputs.copy(plantsPerHa = 4001)))
+        // Densidad inválida en el formulario: el resultado ya no corresponde a lo visible.
+        assertTrue(zone.isStale(null))
+    }
+
+    // ── La regla cambia con el resultado en pantalla ─────────────────────────
+
+    private fun identifiedWithEstimate(): ScanViewModel {
+        givenIdentified(classId = "Leaf rust")
+        zoneRules.rules["roya"] = ROYA_RULE
+        val subject = readyViewModel()
+        subject.onIntent(ScanIntent.Capture(image()))
+        subject.onIntent(ScanIntent.EstimateZone(SeverityBand.MUY_ALTA, incidencePct = 55, plantsPerHa = 4000))
+        assertNotNull((subject.state.value as ScanUiState.Identified).zone!!.estimate)
+        return subject
+    }
+
+    @Test
+    fun `un 204 con la pantalla abierta retira la zona y la estimacion`() = runTest(dispatcher) {
+        val subject = identifiedWithEstimate()
+
+        zoneRules.clear("roya")
+
+        val shown = assertInstanceOf(ScanUiState.Identified::class.java, subject.state.value)
+        assertNull(shown.zone)
+        // Sin disponibilidad no se puede seguir calculando con la regla retirada.
+        subject.onIntent(ScanIntent.EstimateZone(SeverityBand.POCA, incidencePct = 5, plantsPerHa = 4000))
+        assertNull((subject.state.value as ScanUiState.Identified).zone)
+    }
+
+    @Test
+    fun `una regla nueva reemplaza a la mostrada e invalida la estimacion`() = runTest(dispatcher) {
+        val subject = identifiedWithEstimate()
+        val updated = ROYA_RULE.copy(version = ROYA_RULE.version + 1, calibrada = true)
+
+        zoneRules.save("roya", updated, null)
+
+        val zone = (subject.state.value as ScanUiState.Identified).zone!!
+        assertEquals(updated, zone.rule)
+        assertNull(zone.estimate)
+        assertNull(zone.inputs)
+        // Conserva la densidad que el productor ya había editado.
+        assertEquals(4000, zone.plantsPerHa)
+
+        subject.onIntent(ScanIntent.EstimateZone(SeverityBand.MUY_ALTA, incidencePct = 55, plantsPerHa = 4000))
+        assertTrue((subject.state.value as ScanUiState.Identified).zone!!.estimate!!.calibrada)
+    }
+
+    @Test
+    fun `reescribir la misma regla conserva el resultado y su aviso de desactualizado`() = runTest(dispatcher) {
+        val subject = identifiedWithEstimate()
+        val before = (subject.state.value as ScanUiState.Identified).zone!!
+
+        zoneRules.save("roya", ROYA_RULE.copy(), null)
+        // Una regla de otro tipo tampoco afecta.
+        zoneRules.save("phoma", ROYA_RULE.copy(tipoEnfermedad = "phoma"), null)
+
+        val zone = (subject.state.value as ScanUiState.Identified).zone!!
+        assertEquals(before, zone)
+        val inputs = ZoneInputs(SeverityBand.MUY_ALTA, 55, 4000)
+        assertFalse(zone.isStale(inputs))
+        assertTrue(zone.isStale(inputs.copy(incidencePct = 60)))
+    }
+
+    @Test
+    fun `una regla que llega con la pantalla abierta ofrece la zona`() = runTest(dispatcher) {
+        givenIdentified(classId = "Leaf rust")
+        zoneRules.plants.value = 3300
+        val subject = readyViewModel()
+        subject.onIntent(ScanIntent.Capture(image()))
+        assertNull((subject.state.value as ScanUiState.Identified).zone)
+
+        zoneRules.save("roya", ROYA_RULE, null)
+
+        val zone = (subject.state.value as ScanUiState.Identified).zone!!
+        assertEquals(ROYA_RULE, zone.rule)
+        assertEquals(3300, zone.plantsPerHa)
+        assertNull(zone.estimate)
+    }
+
+    @Test
+    fun `al salir del resultado se deja de observar la regla`() = runTest(dispatcher) {
+        val subject = identifiedWithEstimate()
+        assertEquals(1, zoneRules.observers)
+
+        subject.onIntent(ScanIntent.DismissResult)
+        assertEquals(0, zoneRules.observers)
+        zoneRules.clear("roya")
+        assertInstanceOf(ScanUiState.Preview::class.java, subject.state.value)
+
+        // Un escaneo nuevo observa de nuevo, una sola vez.
+        zoneRules.rules["roya"] = ROYA_RULE
+        subject.onIntent(ScanIntent.Capture(image()))
+        assertEquals(1, zoneRules.observers)
+    }
+
+    @Test
+    fun `una clase sin tipo de regla no observa nada`() = runTest(dispatcher) {
+        givenIdentified(classId = "Deficiencia_Potasio")
+        val subject = readyViewModel()
+        subject.onIntent(ScanIntent.Capture(image()))
+
+        assertEquals(0, zoneRules.observers)
+    }
+
+    @Test
+    fun `sin regla en cache no se ofrece zona`() = runTest(dispatcher) {
+        givenIdentified(classId = "Leaf rust")
+
+        val subject = readyViewModel()
+        subject.onIntent(ScanIntent.Capture(image()))
+
+        assertNull(assertInstanceOf(ScanUiState.Identified::class.java, subject.state.value).zone)
+    }
+
+    @Test
+    fun `una clase sin tipo de regla no ofrece zona aunque haya reglas`() = runTest(dispatcher) {
+        givenIdentified(classId = "Deficiencia_Potasio")
+        zoneRules.rules["roya"] = ROYA_RULE
+
+        val subject = readyViewModel()
+        subject.onIntent(ScanIntent.Capture(image()))
+
+        assertNull(assertInstanceOf(ScanUiState.Identified::class.java, subject.state.value).zone)
+    }
+
+    // ── Daño en la hoja (prototipo) ──────────────────────────────────────────
+
+    @Test
+    fun `con regla se estima el dano en la hoja sobre la foto`() = runTest(dispatcher) {
+        givenIdentified(classId = "Leaf rust")
+        zoneRules.rules["roya"] = ROYA_RULE
+
+        val subject = readyViewModel()
+        subject.onIntent(ScanIntent.Capture(leafImage()))
+
+        val damage = (subject.state.value as ScanUiState.Identified).leafDamage!!
+        val pct = assertInstanceOf(LeafDamageResult.Estimated::class.java, damage.result).pct
+        assertTrue(pct in 20..40, "daño $pct")
+    }
+
+    @Test
+    fun `sin hoja en la foto el dano no es estimable`() = runTest(dispatcher) {
+        givenIdentified(classId = "Leaf rust")
+        zoneRules.rules["roya"] = ROYA_RULE
+
+        val subject = readyViewModel()
+        subject.onIntent(ScanIntent.Capture(image()))
+
+        val damage = (subject.state.value as ScanUiState.Identified).leafDamage!!
+        assertInstanceOf(LeafDamageResult.NotEstimable::class.java, damage.result)
+    }
+
+    @Test
+    fun `el dano se conserva al estimar la zona y al cambiar la regla`() = runTest(dispatcher) {
+        givenIdentified(classId = "Leaf rust")
+        zoneRules.rules["roya"] = ROYA_RULE
+        val subject = readyViewModel()
+        subject.onIntent(ScanIntent.Capture(leafImage()))
+        val damage = (subject.state.value as ScanUiState.Identified).leafDamage!!
+
+        subject.onIntent(ScanIntent.EstimateZone(SeverityBand.MEDIA, incidencePct = 10, plantsPerHa = 4000))
+        assertEquals(damage, (subject.state.value as ScanUiState.Identified).leafDamage)
+
+        zoneRules.save("roya", ROYA_RULE.copy(version = 2), null)
+        assertEquals(damage, (subject.state.value as ScanUiState.Identified).leafDamage)
+    }
+
+    @Test
+    fun `una clase sin tipo de regla no estima dano`() = runTest(dispatcher) {
+        givenIdentified(classId = "Deficiencia_Potasio")
+
+        val subject = readyViewModel()
+        subject.onIntent(ScanIntent.Capture(leafImage()))
+
+        assertNull((subject.state.value as ScanUiState.Identified).leafDamage)
+    }
+
     // ── Utilidades ───────────────────────────────────────────────────────────
 
     /** ViewModel ya precalentado, en estado `Preview`. */
+    // ── «No es esto» y la ficha ──────────────────────────────────────────────
+
+    @Test
+    fun `No es esto ofrece las otras clases del modelo y guarda la elegida`() = runTest(dispatcher) {
+        classifier.classes = listOf(
+            ModelLabel(0, "roya", "Roya", "pest-roya"),
+            ModelLabel(1, "minador", "Minador de la hoja", "pest-minador"),
+            ModelLabel(2, "sana", "Hoja sana", null),
+        )
+        givenIdentified()
+        val subject = readyViewModel()
+        subject.onIntent(ScanIntent.Capture(image()))
+        val state = assertInstanceOf(ScanUiState.Identified::class.java, subject.state.value)
+
+        assertEquals(listOf("minador", "sana"), state.correctionOptions.map { it.classId })
+
+        subject.onIntent(ScanIntent.CorrectPrediction(state.captureId, "minador"))
+
+        assertEquals(listOf(state.captureId to "minador"), captures.corrected)
+        assertInstanceOf(ScanUiState.Preview::class.java, subject.state.value)
+    }
+
+    @Test
+    fun `Ver ficha navega a la ficha de la afeccion identificada`() = runTest(dispatcher) {
+        givenIdentified()
+        val subject = readyViewModel()
+        subject.onIntent(ScanIntent.Capture(image()))
+
+        subject.onIntent(ScanIntent.OpenPestDetail("pest-roya"))
+
+        assertEquals(ScanEffect.NavigateToPestDetail("pest-roya"), subject.effects.first())
+    }
+
     private fun readyViewModel() = viewModel().also { it.onIntent(ScanIntent.StartCamera) }
 
-    private fun givenIdentified() {
+    private fun givenIdentified(classId: String = "roya") {
         classifier.inference = inference()
         gate.decision = GateDecision.InDomain(
-            top = listOf(Prediction("roya", "Roya", 0.91f, "pest-roya")),
+            top = listOf(Prediction(classId, "Roya", 0.91f, "pest-roya")),
             calibratedConfidence = 0.91f,
             oodScore = 0.4f,
         )
     }
 
     private fun image() = RgbImage(2, 2, IntArray(4))
+
+    /** Hoja verde que llena la foto con un cuadro marrón central de ~30 %. */
+    private fun leafImage(): RgbImage {
+        val w = 100
+        val h = 100
+        return RgbImage(w, h, IntArray(w * h) { i ->
+            val x = i % w
+            val y = i / w
+            if (x in 23 until 78 && y in 23 until 78) 0xFF784B1E.toInt() else 0xFF3C8C32.toInt()
+        })
+    }
 
     private fun inference() = RawInference(
         logits = floatArrayOf(4f, 1f, 0.5f),
@@ -321,6 +623,16 @@ class ScanViewModelTest {
     )
 
     private companion object {
+        val ROYA_RULE = ZoneRule(
+            tipoEnfermedad = "roya", version = 1, calibrada = false,
+            filas = listOf(
+                ZoneRuleRow(1, 10.0, 20.0, 0.0, 3.0),
+                ZoneRuleRow(2, 30.0, 40.0, 3.0, 8.0),
+                ZoneRuleRow(3, 60.0, 70.0, 8.0, 15.0),
+                ZoneRuleRow(4, 100.0, 100.0, 15.0, 30.0),
+            ),
+        )
+
         val ROYA = PestTaxon(
             id = "pest-roya",
             scientificName = "Hemileia vastatrix",

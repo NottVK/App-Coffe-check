@@ -16,6 +16,7 @@ import co.agrovision.core.model.capture.SyncState
 import co.agrovision.core.model.capture.SyncStatus
 import co.agrovision.core.model.pest.CropType
 import co.agrovision.core.model.pest.PlantOrgan
+import co.agrovision.core.model.port.ImageStore
 import co.agrovision.core.model.port.ReviewRequestRepository
 import co.agrovision.core.model.review.CaptureAngle
 import co.agrovision.core.model.review.RemoteReviewStatus
@@ -28,6 +29,7 @@ import co.agrovision.core.model.scan.Embedding
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -36,11 +38,15 @@ import javax.inject.Singleton
 class ReviewRequestRepositoryImpl @Inject constructor(
     private val dao: ReviewDao,
     private val cursors: SyncCursorDao,
+    private val images: ImageStore,
+    private val notifications: ReviewNotifications,
     @Dispatcher(AgroDispatcher.IO) private val io: CoroutineDispatcher,
 ) : ReviewRequestRepository {
 
     override fun observeMine(): Flow<List<ReviewRequest>> =
         dao.observeAll().map { rows -> rows.map { it.toDomain() } }
+
+    override fun observePendingCount(): Flow<Int> = dao.observePendingCount()
 
     override fun observeById(id: String): Flow<ReviewRequest?> =
         dao.observeById(id).map { it?.toDomain() }
@@ -55,10 +61,12 @@ class ReviewRequestRepositoryImpl @Inject constructor(
                 // solicitud sin sus tomas es una solicitud que el agrónomo no
                 // puede resolver, y ocuparía su tiempo —el recurso más escaso del
                 // sistema— para acabar en «inutilizable».
-                dao.insertWithImages(
-                    request = request.toEntity(),
-                    images = request.images.map { it.toEntity(request.id) },
-                )
+                SharedImageFiles.lock.withLock {
+                    dao.insertWithImages(
+                        request = request.toEntity(),
+                        images = request.images.map { it.toEntity(request.id) },
+                    )
+                }
                 AgroResult.unit
             } catch (error: Exception) {
                 AgroResult.failure(DomainError.PersistenceFailed(error.message.orEmpty()))
@@ -77,8 +85,9 @@ class ReviewRequestRepositoryImpl @Inject constructor(
         error: String?,
         nextAttemptAtEpochMillis: Long?,
         status: ReviewStatus?,
+        countsAsAttempt: Boolean,
     ) = withContext(io) {
-        dao.updateSyncState(id, state.name, serverId, error, nextAttemptAtEpochMillis, status?.name)
+        dao.updateSyncState(id, state.name, serverId, error, nextAttemptAtEpochMillis, status?.name, countsAsAttempt)
     }
 
     /**
@@ -88,7 +97,7 @@ class ReviewRequestRepositoryImpl @Inject constructor(
     override suspend fun mergeRemoteStatuses(statuses: List<RemoteReviewStatus>): Int =
         withContext(io) {
             statuses.sumOf { remote ->
-                dao.applyRemoteStatus(
+                val merged = dao.mergeStatusWithNotification(
                     id = remote.requestId,
                     status = remote.status.name,
                     resolutionType = remote.resolution?.type?.name,
@@ -96,6 +105,8 @@ class ReviewRequestRepositoryImpl @Inject constructor(
                     agronomistResponse = remote.resolution?.agronomistResponse,
                     resolvedAt = remote.resolution?.resolvedAtEpochMillis,
                 )
+                merged.notificationRequestId?.let { notifications.publish(it) }
+                merged.updated
             }
         }
 
@@ -115,6 +126,19 @@ class ReviewRequestRepositoryImpl @Inject constructor(
 
     override suspend fun markResolutionRead(id: String) = withContext(io) {
         dao.markResolutionRead(id)
+    }
+
+    override suspend fun delete(id: String) = withContext(io) {
+        SharedImageFiles.lock.withLock {
+            val paths = dao.imagePathsOf(id).flatMap { listOf(it.imagePath, it.thumbnailPath) }.distinct()
+            // Primero la fila y después los archivos: si el proceso muere en medio
+            // queda un archivo huérfano, nunca una solicitud sin imágenes.
+            dao.deleteById(id)
+            if (paths.isNotEmpty()) {
+                val inUse = dao.pathsStillUsed(paths).toSet()
+                images.delete(paths.filterNot { it in inUse })
+            }
+        }
     }
 }
 
@@ -139,7 +163,16 @@ internal fun ReviewRequestWithImages.toDomain(): ReviewRequest = ReviewRequest(
     noteText = request.noteText,
     noteAudioPath = request.noteAudioPath,
     location = request.latitude?.let { lat ->
-        request.longitude?.let { lon -> GeoPoint(lat, lon, request.locationAccuracyM) }
+        request.longitude?.let { lon ->
+            GeoPoint(
+                latitude = lat,
+                longitude = lon,
+                accuracyMeters = request.locationAccuracyM,
+                altitudeMeters = request.altitudeM,
+                isMock = request.locationIsMock,
+                isExact = request.locationIsExact,
+            )
+        }
     },
     createdAtEpochMillis = request.createdAt,
     status = ReviewStatus.entries.firstOrNull { it.name == request.status }
@@ -180,7 +213,7 @@ internal fun ReviewRequest.toEntity(): ReviewRequestEntity = ReviewRequestEntity
     agronomistResponse = resolution?.agronomistResponse,
     resolvedAt = resolution?.resolvedAtEpochMillis,
     // Al llegar una resolución nueva se marca como NO leída: el distintivo de la
-    // pestaña es lo único que le avisa al productor de que alguien le respondió, y
+    // pestaña permanece aunque las notificaciones estén desactivadas, y
     // una respuesta que pasa desapercibida equivale a no haber respondido (§1.2).
     resolutionRead = false,
     syncState = sync.state.name,
@@ -188,6 +221,9 @@ internal fun ReviewRequest.toEntity(): ReviewRequestEntity = ReviewRequestEntity
     lastSyncError = sync.lastError,
     nextAttemptAt = sync.nextAttemptAtEpochMillis,
     serverId = sync.serverId,
+    altitudeM = location?.altitudeMeters,
+    locationIsMock = location?.isMock ?: false,
+    locationIsExact = location?.isExact ?: false,
 )
 
 internal fun ReviewImage.toEntity(requestId: String): ReviewImageEntity = ReviewImageEntity(

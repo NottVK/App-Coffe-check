@@ -12,12 +12,9 @@
         <include domain="file" path="thumbnails/" />
         <include domain="file" path="datastore/agrovision.preferences_pb" />
 
-        <exclude domain="file" path="models/" />
-        <exclude domain="file" path="datastore/model_slot.json" />
-        <!-- Los tokens NUNCA salen del dispositivo: un refresco restaurado en
-             otro teléfono es una sesión duplicada, y la detección de
-             reutilización lo interpretaría como robo (§15.3). -->
-        <exclude domain="sharedpref" path="agrovision_tokens.xml" />
+        <!-- Solo se copia lo incluido: models/ y model_slot.json quedan fuera. Los tokens
+             (sharedpref) NUNCA salen del dispositivo: un refresco restaurado en otro teléfono
+             es una sesión duplicada, y la detección de reutilización lo vería como robo (§15.3). -->
     </cloud-backup>
 
     <!--
@@ -33,8 +30,6 @@
         <include domain="file" path="models/" />
         <include domain="file" path="datastore/agrovision.preferences_pb" />
 
-        <exclude domain="file" path="datastore/model_slot.json" />
-        <exclude domain="sharedpref" path="agrovision_tokens.xml" />
     </device-transfer>
 
 </data-extraction-rules>

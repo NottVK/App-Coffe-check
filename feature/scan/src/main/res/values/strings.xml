@@ -34,10 +34,58 @@
     <string name="camara_sin_permiso_cuerpo">Sin la cámara no puedo mirar la hoja. La foto se queda en tu teléfono.</string>
     <string name="camara_permitir">Permitir la cámara</string>
 
+    <string name="camara_consejos">Para una buena foto</string>
+    <string name="camara_consejo_cerca">A un palmo de la hoja</string>
+    <string name="camara_consejo_luz">Sombra clara, sin sol</string>
+    <string name="camara_consejo_foco">Solo la parte afectada</string>
+
     <!-- Guía de encuadre. Instrucciones, no diagnósticos. -->
     <string name="guia_acercate">Acércate más, como a un palmo</string>
     <string name="guia_alejate">Aléjate un poco</string>
     <string name="guia_mas_luz">Busca mejor luz</string>
     <string name="guia_estabiliza">Sostén firme el teléfono</string>
     <string name="guia_listo">Encuadra la parte afectada y dispara</string>
+
+    <!-- Zona a vigilar. Estimación local con la regla del agrónomo; no es diagnóstico. -->
+    <string name="zona_estimar">Estimar zona a vigilar</string>
+    <string name="zona_titulo">Zona a vigilar</string>
+    <string name="zona_pregunta_severidad">¿Cuánto daño tiene la hoja más afectada?</string>
+    <string name="zona_pregunta_incidencia">De cada 100 plantas cercanas, ¿cuántas tienen síntomas?</string>
+    <string name="zona_calcular">Calcular zona</string>
+    <string name="zona_elige_severidad">Elige primero cuánto daño ves.</string>
+    <string name="zona_resultado_radio">Zona a revisar: %1$s a %2$s m alrededor del foco</string>
+    <string name="zona_resultado_plantas">Entre %1$d y %2$d plantas aprox.</string>
+    <string name="zona_sin_calibrar">Estimación sin calibrar (regla v%1$d)</string>
+    <string name="zona_calibrada">Regla v%1$d, calibrada por un agrónomo</string>
+    <string name="zona_cerrar">Cerrar</string>
+    <string name="zona_densidad_invalida">Corrige las plantas por hectárea para calcular.</string>
+    <string name="zona_resultado_datos">Calculado con: daño %1$s, %2$d de cada 100 plantas, %3$d plantas por hectárea</string>
+    <string name="zona_resultado_desactualizado">Desactualizado: cambiaste los datos. Pulsa «Calcular zona» de nuevo.</string>
+
+    <!-- Escenarios de la regla, automáticos bajo el diagnóstico. Los números salen de la tabla en caché. -->
+    <string name="zona_escenarios_titulo">Si la afección se extiende, zona a vigilar alrededor del foco:</string>
+    <string name="zona_foto_tomar">Tomar foto del lote: %1$s</string>
+    <string name="zona_foto_descripcion">Foto del lote: %1$s</string>
+    <string name="zona_escenario_hasta">Hasta %1$s %% de plantas afectadas y %2$s %% de daño en hoja: %3$s a %4$s m</string>
+    <string name="zona_escenario_mas">Más de lo anterior: %1$s a %2$s m</string>
+    <string name="zona_escenario_cualquiera">En cualquier caso: %1$s a %2$s m</string>
+
+    <!-- Prototipo: daño en la hoja estimado por color sobre la foto del escaneo. -->
+    <string name="dano_estimado">Daño estimado en la hoja: ~%1$d %% (muy aproximado, prototipo)</string>
+    <string name="dano_no_estimable">No se pudo estimar el daño. Acerca la hoja y mejora la luz.</string>
+    <string name="dano_calculando">Estimando el daño en la hoja…</string>
+    <string name="dano_ver_mascara">Ver máscara</string>
+    <string name="dano_mascara_titulo">Máscara del daño (solo debug)</string>
+    <string name="dano_mascara_tocar">Toca la imagen para verla en grande</string>
+    <string name="dano_leyenda_hoja">Verde: hoja sana</string>
+    <string name="dano_leyenda_dano">Magenta: daño detectado (con contorno)</string>
+    <string name="dano_leyenda_fondo">Oscuro: fuera de la hoja</string>
+    <string name="dano_mascara_descripcion">Foto reducida con la hoja teñida de verde y el daño de magenta; el fondo, oscurecido.</string>
+    <string name="dano_preseleccion_auto">Preselección automática según el daño estimado en la foto (~%1$d %%). Puedes cambiarla.</string>
+    <string name="zona_escenario_resaltado">Coincide con el daño estimado</string>
+    <string name="zona_escenarios_nota_incidencia">Fila resaltada según el daño estimado en la hoja. Las plantas afectadas (incidencia) las sigues indicando tú.</string>
+    <string name="scan_ver_ficha">Ver ficha</string>
+    <string name="scan_que_crees_que_es">¿Qué crees que es?</string>
+    <string name="scan_no_se_agronomo">No sé, que lo revise un agrónomo</string>
+    <string name="scan_volver">Volver</string>
 </resources>

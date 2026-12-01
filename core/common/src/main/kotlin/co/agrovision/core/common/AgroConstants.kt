@@ -39,21 +39,25 @@ object AgroConstants {
         const val INPUT_SIZE_PX = 224
         const val INPUT_CHANNELS = 3
 
-        /** Dimensión del embedding de la penúltima capa. El valor real llega en
-         *  `labels.json`; este es el respaldo si el metadato falta. */
-        const val DEFAULT_EMBEDDING_DIM = 256
-
-        /** Una comprobación de OTA por día como máximo (§8.3). Más frecuente
-         *  gasta datos prepago sin aportar frescura útil. */
-        val UPDATE_CHECK_INTERVAL: Duration = 24.hours
+        /**
+         * Entre comprobaciones de OTA. La consulta del manifiesto pesa menos de 1 KB: lo que gasta
+         * datos es la descarga del modelo, y esa solo ocurre cuando hay una versión nueva. Por eso
+         * un modelo corregido llega en minutos y no al día siguiente (y un kill-switch igual).
+         */
+        val UPDATE_CHECK_INTERVAL: Duration = 1.minutes
 
         /** Presupuesto de latencia p95 en el dispositivo de referencia
          *  (Snapdragon 680, 4 GB). Por encima, el productor percibe la app como
          *  rota (§3.2 RNF). */
         val LATENCY_BUDGET: Duration = 900.milliseconds
 
-        /** Tiempo máximo tolerable para el precalentamiento del intérprete. */
-        val WARMUP_TIMEOUT: Duration = 10.seconds
+        /**
+         * Techos LOCALES de descarga OTA. `sizeBytes` del manifiesto no basta: viene
+         * del servidor y nada lo firma. El .tflite float32 actual ronda 16 MB; el
+         * JSON de calibración lleva una matriz d×d que con d=1280 ronda los 20 MB.
+         */
+        const val MAX_MODEL_BYTES: Long = 64L * 1024 * 1024
+        const val MAX_ARTIFACT_JSON_BYTES: Long = 32L * 1024 * 1024
     }
 
     object Sync {
@@ -70,11 +74,6 @@ object AgroConstants {
         val INITIAL_BACKOFF: Duration = 30.seconds
         val MAX_BACKOFF: Duration = 6.hours
 
-        /** Umbral a partir del cual se ofrece el disparador terciario
-         *  (Foreground Service) en lugar de subir en primer plano (§9.4). */
-        const val FOREGROUND_SERVICE_THRESHOLD_ITEMS = 25
-
-        val WORKER_PERIOD: Duration = 6.hours
     }
 
     object Review {
@@ -87,11 +86,18 @@ object AgroConstants {
     }
 
     object Location {
-        /** Redondeo a nivel de vereda cuando el productor elige precisión
-         *  reducida. ~0.01° ≈ 1.1 km en el ecuador (§12.2). */
-        const val COARSE_GRID_DEGREES = 0.01
-
         val FRESHNESS: Duration = 2.minutes
+
+        /** Espera máxima por un fix de GPS al pedir una revisión. Pasado esto se
+         *  informa al productor y se le deja reintentar. */
+        val FIX_TIMEOUT: Duration = 15.seconds
+
+        /** Con un fix de esta precisión o mejor no hace falta seguir esperando. */
+        const val TARGET_ACCURACY_METERS = 30f
+
+        /** Si al vencer la espera hay un fix peor que el objetivo pero mejor que
+         *  esto, se usa; un fix de cientos de metros no es una ubicación exacta. */
+        const val MAX_ACCEPTABLE_ACCURACY_METERS = 100f
     }
 
     object Ui {
@@ -104,6 +110,5 @@ object AgroConstants {
         const val PRIMARY_ACTION_DP = 96
 
         const val MOTION_FAST_MS = 120
-        const val MOTION_ORCHESTRATED_MS = 220
     }
 }
