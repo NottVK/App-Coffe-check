@@ -4,7 +4,6 @@ import android.content.Context
 import androidx.work.ListenableWorker.Result
 import androidx.work.WorkerParameters
 import co.agrovision.core.common.AgroConstants
-import co.agrovision.core.data.catalog.CatalogSeeder
 import co.agrovision.core.model.port.ConnectivityMonitor
 import co.agrovision.core.model.port.ConnectivityStatus
 import co.agrovision.core.model.port.SettingsRepository
@@ -50,7 +49,6 @@ class SyncWorkersTest {
     )
     private val purge = mockk<PurgeExpiredCapturesUseCase>()
     private val catalogSync = mockk<CatalogSync>()
-    private val seeder = mockk<CatalogSeeder>()
     private val zoneRuleSync = mockk<ZoneRuleSync>()
 
     private fun params(attempt: Int) = mockk<WorkerParameters>(relaxed = true).also {
@@ -58,10 +56,9 @@ class SyncWorkersTest {
     }
 
     private fun syncWorker(attempt: Int = 0): SyncWorker {
-        coEvery { seeder.seedIfEmpty() } returns 0
         coEvery { catalogSync.sync() } returns true
         coEvery { purge() } returns 0
-        return SyncWorker(context, params(attempt), syncPending, purge, catalogSync, seeder)
+        return SyncWorker(context, params(attempt), syncPending, purge, catalogSync)
     }
 
     @Test

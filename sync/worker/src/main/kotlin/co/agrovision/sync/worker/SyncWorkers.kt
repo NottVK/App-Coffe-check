@@ -16,7 +16,6 @@ import co.agrovision.core.model.usecase.SyncPendingUseCase
 import co.agrovision.core.model.usecase.SyncTrigger
 import co.agrovision.network.api.CatalogSync
 import co.agrovision.network.api.ZoneRuleSync
-import co.agrovision.core.data.catalog.CatalogSeeder
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 
@@ -36,11 +35,9 @@ class SyncWorker @AssistedInject constructor(
     private val syncPending: SyncPendingUseCase,
     private val purgeExpired: PurgeExpiredCapturesUseCase,
     private val catalogSync: CatalogSync,
-    private val catalogSeeder: CatalogSeeder,
 ) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
-        catalogSeeder.seedIfEmpty()
         // La cola del productor va primero: un catálogo lento o enorme no puede
         // retrasar las solicitudes de revisión que alguien está esperando.
         val outcome = syncPending(SyncTrigger.WORKER)

@@ -28,7 +28,15 @@ class CatalogSyncTest {
         val server = MockWebServer(); server.start()
         val dir = Files.createTempDirectory("catalog-test").toFile()
         try {
-            val seed = Json.parseToJsonElement(File("../../app/src/main/assets/catalog/pests.json").readText()).jsonArray
+            val seed = Json.parseToJsonElement(
+                """[{"id":"Enfermedad_Roya","scientificName":"Hemileia vastatrix","commonName":"Roya"},
+                {"id":"Enfermedad_ManchadeHierro","scientificName":"Cercospora coffeicola","commonName":"Mancha de Hierro"},
+                {"id":"Enfermedad_Antracnosis","scientificName":"Colletotrichum spp.","commonName":"Antracnosis"},
+                {"id":"Enfermedad_Phoma","scientificName":"Phoma spp.","commonName":"Quema del Cogollo"},
+                {"id":"Plaga_Minador","scientificName":"Leucoptera coffeella","commonName":"Minador"},
+                {"id":"Deficiencia_Azufre","scientificName":"","commonName":"Azufre"},
+                {"id":"Deficiencia_Potasio","scientificName":"","commonName":"Potasio"}]""",
+            ).jsonArray
             assertEquals(7, seed.size)
             val rows = mutableMapOf<String, PestTaxon>()
             seed.forEach { element ->

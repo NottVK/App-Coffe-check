@@ -4,7 +4,6 @@ import android.app.Application
 import android.util.Log
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
-import co.agrovision.core.data.catalog.CatalogSeeder
 import co.agrovision.core.data.legacy.CapacitorDataImporter
 import co.agrovision.core.datastore.DeviceIdentityStore
 import co.agrovision.ml.registry.ModelSlotLayout
@@ -23,7 +22,6 @@ class AgroVisionApplication : Application(), Configuration.Provider {
     @Inject lateinit var workerFactory: HiltWorkerFactory
     @Inject lateinit var foregroundSync: ForegroundSyncTrigger
     @Inject lateinit var legacyImporter: CapacitorDataImporter
-    @Inject lateinit var catalogSeeder: CatalogSeeder
     @Inject lateinit var identity: DeviceIdentityStore
     @Inject lateinit var slots: ModelSlotLayout
 
@@ -55,9 +53,9 @@ class AgroVisionApplication : Application(), Configuration.Provider {
             identity.deviceId()
             identity.incrementLaunchCount()
 
-            // El catálogo tiene que estar ANTES que nada: es lo que el productor
-            // consulta en el lote sin señal (§3.1 RF-08).
-            catalogSeeder.seedIfEmpty()
+            // El catálogo ya no viaja dentro de la app: llega del servidor (las fichas que se
+            // publican en el panel) con la sincronización de arranque y queda guardado en el
+            // teléfono para consultarlo sin señal.
 
             importLegacyDataOnce()
         }

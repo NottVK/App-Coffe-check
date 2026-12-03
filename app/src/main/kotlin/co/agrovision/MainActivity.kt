@@ -8,6 +8,7 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -53,7 +54,8 @@ class MainActivity : ComponentActivity() {
             val appearanceViewModel: AppearanceViewModel = hiltViewModel()
             val preferences by appearanceViewModel.preferences.collectAsStateWithLifecycle()
 
-            val appearance = preferences.resolveAppearance()
+            val solFuerte = rememberSolFuerte(activo = preferences.outdoorMode == OutdoorMode.AUTO)
+            val appearance = preferences.resolveAppearance(solFuerte)
 
             // Los iconos de la barra de estado siguen a la apariencia de la
             // app, no a la del sistema: con el tema oscuro forzado y el
@@ -94,11 +96,46 @@ class MainActivity : ComponentActivity() {
  * identidad de la marca, no una preferencia del sistema. El tema claro sigue
  * definido en `AgroTheme` por si se quiere ofrecer como opción en Ajustes.
  *
- * `AUTO` queda pendiente de conectar al sensor de luz ambiental; mientras tanto
- * se comporta como `NUNCA`.
+ * `AUTO` sigue al sensor de luz ambiental: con sol fuerte pasa al modo exterior
+ * y vuelve al oscuro al entrar a la sombra (ver [rememberSolFuerte]). Si el
+ * teléfono no tiene sensor de luz, se comporta como `NUNCA`.
  */
-internal fun co.agrovision.core.model.settings.UserPreferences.resolveAppearance(): AgroAppearance =
+internal fun co.agrovision.core.model.settings.UserPreferences.resolveAppearance(
+    solFuerte: Boolean = false,
+): AgroAppearance =
     when (outdoorMode) {
         OutdoorMode.SIEMPRE -> AgroAppearance.OUTDOOR
-        OutdoorMode.NUNCA, OutdoorMode.AUTO -> AgroAppearance.DARK
+        OutdoorMode.AUTO -> if (solFuerte) AgroAppearance.OUTDOOR else AgroAppearance.DARK
+        OutdoorMode.NUNCA -> AgroAppearance.DARK
     }
+
+// Con histéresis para que la pantalla no parpadee entre los dos modos cuando la luz
+// ronda el umbral: entra a exterior sobre los 10 000 lux y sale por debajo de los 4 000.
+private const val LUX_ENTRA = 10_000f
+private const val LUX_SALE = 4_000f
+
+/** `true` mientras el sensor de luz mida sol fuerte. Solo escucha el sensor cuando [activo]. */
+@androidx.compose.runtime.Composable
+internal fun rememberSolFuerte(activo: Boolean): Boolean {
+    val contexto = androidx.compose.ui.platform.LocalContext.current
+    var fuerte by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    DisposableEffect(activo) {
+        val gestor = contexto.getSystemService(android.content.Context.SENSOR_SERVICE) as? android.hardware.SensorManager
+        val sensor = gestor?.getDefaultSensor(android.hardware.Sensor.TYPE_LIGHT)
+        if (!activo || gestor == null || sensor == null) {
+            fuerte = false
+            return@DisposableEffect onDispose { }
+        }
+        val oyente = object : android.hardware.SensorEventListener {
+            override fun onSensorChanged(evento: android.hardware.SensorEvent) {
+                val lux = evento.values.firstOrNull() ?: return
+                if (!fuerte && lux >= LUX_ENTRA) fuerte = true
+                else if (fuerte && lux <= LUX_SALE) fuerte = false
+            }
+            override fun onAccuracyChanged(sensor: android.hardware.Sensor?, accuracy: Int) = Unit
+        }
+        gestor.registerListener(oyente, sensor, android.hardware.SensorManager.SENSOR_DELAY_NORMAL)
+        onDispose { gestor.unregisterListener(oyente) }
+    }
+    return fuerte
+}
