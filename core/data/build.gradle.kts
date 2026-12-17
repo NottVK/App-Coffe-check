@@ -4,8 +4,8 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
-android {
-    namespace = "co.agrovision.core.data"
+android {namespace = "co.agrovision.core.data"
+    
 }
 
 // Implementaciones de los puertos del dominio (ADR-015).
